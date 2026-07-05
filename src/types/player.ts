@@ -1,0 +1,122 @@
+export type FootballPosition = "Goalie" | "Defender" | "Midfielder" | "Forward";
+export type PlayerMatchStatus = "onField" | "sub";
+
+// Coordinate matrix location markers
+export interface PitchSlotCoordinate {
+  row: FootballPosition;
+  colIndex: number; // 0 to 6 representing the 7 columns per row
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+export interface PositionPlaytimeRecord {
+  position: FootballPosition;
+  minutesPlayed: number;
+}
+
+export interface HistoricalPlayerMatchStats {
+  matchId: string;
+  totalTimeOnField: number;
+  totalTimeAsSub: number;
+  positionBreakdown: PositionPlaytimeRecord[];
+}
+
+export interface Player {
+  id: string;
+  teamId: string;
+  name: string;
+  jerseyNumber: string;
+  primaryPosition: FootballPosition | null;
+  secondaryPositions: FootballPosition[];
+  createdAt: number;
+  // --- New Live Match Properties (Equipped with clean structural defaults) ---
+  currentStatus: PlayerMatchStatus;
+  currentMatchOnFieldMinutes: number;
+  currentMatchAsSubMinutes: number;
+  currentMatchPositionRecords: PositionPlaytimeRecord[];
+  historicalStats: HistoricalPlayerMatchStats[];
+  pitchCoordinates: PitchSlotCoordinate | null;
+}
+
+export type CreatePlayerPayload = Omit<
+  Player,
+  | "id"
+  | "createdAt"
+  | "currentStatus"
+  | "currentMatchOnFieldMinutes"
+  | "currentMatchAsSubMinutes"
+  | "currentMatchPositionRecords"
+  | "historicalStats"
+>;
+export type UpdatePlayerPayload = Partial<CreatePlayerPayload>;
+
+export interface MatchConfig {
+  matchDuration: number;
+  totalFieldPositions: number;
+  includeGoalie: boolean;
+  subGroupSizeOverride: number | null;
+}
+
+export interface LiveMatchState {
+  isActive: boolean;
+  elapsedSeconds: number;
+  currentPeriod: number; // 1st half = 1, 2nd half = 2
+  intermissionActive: boolean;
+  intermissionElapsedSeconds: number;
+}
+
+export interface SubstitutionRecommendation {
+  playerOffId: string;
+  playerOnId: string;
+  targetZone: FootballPosition;
+  message?: string;
+}
+
+export interface PlayerStoreState {
+  // Team Management State & Actions (Fully Registered)
+  teams: Team[];
+  currentTeamId: string | null;
+  addTeam: (name: string) => void;
+  updateTeam: (teamId: string, name: string) => void;
+  deleteTeam: (teamId: string) => void;
+  setCurrentTeam: (teamId: string) => void;
+
+  // Roster State & Actions
+  players: Player[];
+  addPlayer: (payload: CreatePlayerPayload) => void;
+  updatePlayer: (id: string, payload: UpdatePlayerPayload) => void;
+  deletePlayer: (id: string) => void;
+  syncToFirebase: (userId: string, matchId: string) => Promise<void>;
+  resetStore: () => void;
+
+  // Match Configurations
+  matchConfig: MatchConfig;
+  updateMatchConfig: (config: Partial<MatchConfig>) => void;
+
+  assignPlayerToCoordinate: (
+    playerId: string,
+    coords: PitchSlotCoordinate | null,
+  ) => void;
+
+  // Math Calculations Selector Engines
+  calculateTargetPlaytime: () => number;
+  suggestedSubGroupSize: () => number;
+  calculateRotationInterval: () => number;
+
+  // --- New Option B: Live Match Clock States & Tactical Actuators ---
+  liveMatch: LiveMatchState;
+  startLiveMatchClock: () => void;
+  pauseLiveMatchClock: () => void;
+  tickLiveMatchClock: (secondsDelta: number) => { requestVibration: boolean };
+  assignManualStatus: (
+    playerId: string,
+    status: PlayerMatchStatus,
+    position?: FootballPosition,
+  ) => void;
+  executeAutoLineup: () => { success: boolean; tokenDeducted: boolean };
+  calculateSubstitutionRecommendations: () => SubstitutionRecommendation[];
+}
