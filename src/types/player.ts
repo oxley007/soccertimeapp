@@ -71,7 +71,9 @@ export interface LiveMatchState {
 
 export interface SubstitutionRecommendation {
   playerOffId: string;
+  playerOffMinutes: number;
   playerOnId: string;
+  playerOnMinutes: number;
   targetZone: FootballPosition;
   message?: string;
 }
@@ -119,4 +121,19 @@ export interface PlayerStoreState {
   ) => void;
   executeAutoLineup: () => { success: boolean; tokenDeducted: boolean };
   calculateSubstitutionRecommendations: () => SubstitutionRecommendation[];
+  requestPaidSubstitutionRecommendation: () => {
+    success: boolean;
+    data: SubstitutionRecommendation[] | null;
+  };
+  executeSingleSubstitution: (
+    playerOffId: string,
+    playerOnId: string,
+  ) => boolean;
+
+  // MONETISATION AND TOKEN WALLET STATES & ACTIONS
+  tokens: number;
+  isSubscribed: boolean;
+  deductToken: () => boolean;
+  purchaseTokens: (amount: number) => void;
+  toggleSubscription: (active: boolean) => void;
 }

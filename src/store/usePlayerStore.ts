@@ -8,6 +8,10 @@ import { Player, PlayerStoreState, Team } from "../types/player";
 export const usePlayerStore = create<PlayerStoreState>()(
   persist(
     (set, get) => ({
+      // --- ✅ NEW: Monetisation Ledger States ---
+      tokens: 10,
+      isSubscribed: false,
+
       // --- Team Management State & Actions ---
       teams: [],
       currentTeamId: null,
@@ -158,6 +162,24 @@ export const usePlayerStore = create<PlayerStoreState>()(
         set((state) => ({
           matchConfig: { ...state.matchConfig, ...config },
         }));
+      },
+
+      // --- ✅ NEW: Monetisation Actuators & Guard Rules ---
+      deductToken: () => {
+        const { isSubscribed, tokens } = get();
+        if (isSubscribed) return true; // Unlimited Subscription Gate Bypass
+        if (tokens <= 0) return false; // Hard Zero-Balance Guard Intercept
+
+        set((state) => ({ tokens: state.tokens - 1 }));
+        return true;
+      },
+
+      purchaseTokens: (amount) => {
+        set((state) => ({ tokens: state.tokens + amount }));
+      },
+
+      toggleSubscription: (active) => {
+        set({ isSubscribed: active });
       },
 
       calculateTargetPlaytime: () => {
@@ -376,24 +398,60 @@ export const usePlayerStore = create<PlayerStoreState>()(
         }));
       },
 
+      // ✅ UPDATED: Enforce credit deductions on line-up generation passes
       executeAutoLineup: () => {
-        return { success: true, tokenDeducted: true };
+        const didDeduct = get().deductToken();
+        if (!didDeduct) {
+          return { success: false, tokenDeducted: false };
+        }
+        return { success: true, tokenDeducted: !get().isSubscribed };
       },
 
+      // 1️⃣ Keep the raw math calculation free for underlying automated hooks
       calculateSubstitutionRecommendations: () => {
-        const { players, currentTeamId } = get();
+        const { players, currentTeamId, suggestedSubGroupSize, matchConfig } =
+          get();
         const teamPlayers = players.filter((p) => p.teamId === currentTeamId);
 
-        const onFieldPlayers = teamPlayers.filter(
+        let onFieldPlayers = teamPlayers.filter(
           (p) => p.currentStatus === "onField",
         );
-        const subPlayers = teamPlayers.filter((p) => p.currentStatus === "sub");
+        let subPlayers = teamPlayers.filter((p) => p.currentStatus === "sub");
 
         if (onFieldPlayers.length === 0 || subPlayers.length === 0) return [];
 
-        const recommendations: any[] = [];
+        // 1️⃣ Goalie Exclusion Logic Check
+        if (!matchConfig.includeGoalie) {
+          onFieldPlayers = onFieldPlayers.filter(
+            (p) =>
+              p.pitchCoordinates?.row !== "Goalie" &&
+              p.primaryPosition !== "Goalie",
+          );
+          subPlayers = subPlayers.filter((p) => p.primaryPosition !== "Goalie");
+        }
 
-        onFieldPlayers.forEach((playerOff) => {
+        // Sort Field Players descending by total minutes on field (most tired first)
+        const sortedOnField = [...onFieldPlayers].sort(
+          (a, b) => b.currentMatchOnFieldMinutes - a.currentMatchOnFieldMinutes,
+        );
+
+        // Sort Bench Players ascending by total field minutes (least played comes on first)
+        const sortedSub = [...subPlayers].sort((a, b) => {
+          if (a.currentMatchOnFieldMinutes !== b.currentMatchOnFieldMinutes) {
+            return a.currentMatchOnFieldMinutes - b.currentMatchOnFieldMinutes;
+          }
+          return a.name.localeCompare(b.name);
+        });
+
+        const recommendations: any[] = [];
+        const targetSubGroupSize =
+          matchConfig.subGroupSizeOverride || suggestedSubGroupSize();
+
+        // 2️⃣ Core Mapping Loop
+        for (let i = 0; i < sortedOnField.length; i++) {
+          if (recommendations.length >= targetSubGroupSize) break;
+
+          const playerOff = sortedOnField[i];
           const activeZone =
             playerOff.currentMatchPositionRecords.length > 0
               ? playerOff.currentMatchPositionRecords[
@@ -401,36 +459,109 @@ export const usePlayerStore = create<PlayerStoreState>()(
                 ].position
               : playerOff.primaryPosition || "Midfielder";
 
-          let pool = subPlayers.filter((p) => p.primaryPosition === activeZone);
+          const isGoalieZone = activeZone === "Goalie";
 
+          // Match Strategy 1: Find bench players with this primary position choice
+          let pool = sortedSub.filter(
+            (p) =>
+              p.primaryPosition === activeZone &&
+              !recommendations.some((r) => r.playerOnId === p.id),
+          );
+
+          // Match Strategy 2: Check secondary capability positions
           if (pool.length === 0) {
-            pool = subPlayers.filter((p) =>
-              p.secondaryPositions.includes(activeZone),
+            pool = sortedSub.filter(
+              (p) =>
+                p.secondaryPositions.includes(activeZone) &&
+                !recommendations.some((r) => r.playerOnId === p.id),
             );
           }
 
-          if (pool.length === 0) {
-            pool = [...subPlayers];
+          // Match Strategy 3: General backup fallback (STRICTLY OUTFIELD ONLY)
+          if (pool.length === 0 && !isGoalieZone) {
+            pool = sortedSub.filter(
+              (p) =>
+                p.primaryPosition !== "Goalie" &&
+                !p.secondaryPositions.includes("Goalie") &&
+                !recommendations.some((r) => r.playerOnId === p.id),
+            );
           }
 
-          pool.sort((a, b) => a.name.localeCompare(b.name));
-
+          // 3️⃣ PLAYTIME EQUITY GUARD FILTER LAYER
           if (pool.length > 0) {
-            recommendations.push({
-              playerOffId: playerOff.id,
-              playerOnId: pool[0].id,
-              targetZone: activeZone,
-            });
+            const bestCandidate = pool[0];
+
+            // ✨ STRICT RULE INTERCEPT: Only sub if the bench player has less or equal time than the field player
+            if (
+              bestCandidate.currentMatchOnFieldMinutes <
+              playerOff.currentMatchOnFieldMinutes
+            ) {
+              recommendations.push({
+                playerOffId: playerOff.id,
+                playerOffMinutes: playerOff.currentMatchOnFieldMinutes,
+                playerOnId: bestCandidate.id,
+                playerOnMinutes: bestCandidate.currentMatchOnFieldMinutes,
+                targetZone: activeZone,
+              });
+            }
+            // If the best bench player has more/equal time, we skip this on-field player to preserve equity!
           }
-        });
+        }
 
-        recommendations.sort((a, b) => {
-          const pA = onFieldPlayers.find((p) => p.id === a.playerOffId)!;
-          const pB = onFieldPlayers.find((p) => p.id === b.playerOffId)!;
-          return pB.currentMatchOnFieldMinutes - pA.currentMatchOnFieldMinutes;
-        });
+        return recommendations;
+      },
 
-        return recommendations.length > 0 ? [recommendations[0]] : [];
+      // ➕ ADD THIS NEW ACTION MAPPING INTERACTION UNIT INSIDE YOUR STORE:
+      executeSingleSubstitution: (playerOffId: string, playerOnId: string) => {
+        set((state) => {
+          // Locate the specific field position details held by the player coming off
+          const outgoingPlayer = state.players.find(
+            (p) => p.id === playerOffId,
+          );
+          const targetedCoordinates = outgoingPlayer
+            ? outgoingPlayer.pitchCoordinates
+            : null;
+
+          return {
+            players: state.players.map((p) => {
+              if (p.id === playerOffId) {
+                return { ...p, currentStatus: "sub", pitchCoordinates: null };
+              }
+              if (p.id === playerOnId) {
+                let records = [...p.currentMatchPositionRecords];
+                if (targetedCoordinates !== null) {
+                  const matchIdx = records.findIndex(
+                    (r) => r.position === targetedCoordinates.row,
+                  );
+                  if (matchIdx === -1) {
+                    records.push({
+                      position: targetedCoordinates.row,
+                      minutesPlayed: 0,
+                    });
+                  }
+                }
+                return {
+                  ...p,
+                  currentStatus: "onField",
+                  pitchCoordinates: targetedCoordinates,
+                  currentMatchPositionRecords: records,
+                };
+              }
+              return p;
+            }),
+          };
+        });
+        return true;
+      },
+
+      // 2️⃣ ADD THIS: Paid gate wrapper for the UI "Show Next Subs" panel
+      requestPaidSubstitutionRecommendation: () => {
+        const didDeduct = get().deductToken();
+        if (!didDeduct) {
+          return { success: false, data: null };
+        }
+        const recommendation = get().calculateSubstitutionRecommendations();
+        return { success: true, data: recommendation };
       },
 
       resetStore: () =>
@@ -438,6 +569,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           players: [],
           teams: [],
           currentTeamId: null,
+          tokens: 10, // ✅ NEW: Reset to free tier default
+          isSubscribed: false,
           matchConfig: {
             matchDuration: 40,
             totalFieldPositions: 7,
@@ -461,6 +594,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
         currentTeamId: state.currentTeamId,
         players: state.players,
         matchConfig: state.matchConfig,
+        tokens: state.tokens, // ✅ NEW: Persist remaining balances
+        isSubscribed: state.isSubscribed,
       }),
     },
   ),

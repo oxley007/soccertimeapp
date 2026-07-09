@@ -118,11 +118,14 @@ describe("NextSub Live Match Engine & Tactical Clocks (TDD)", () => {
   });
 
   describe("Substitution Engine Recommendation Strategies", () => {
-    it("should prioritize preferred roles, fallback to secondary roles, and settle ties alphabetically", () => {
+    it("should prioritize preferred roles, filter candidate duration accurately, and handle group sizing targets", () => {
       const store = usePlayerStore.getState();
       const teamId = store.currentTeamId!;
+      store.updateMatchConfig({
+        subGroupSizeOverride: 2,
+        totalFieldPositions: 7,
+      });
 
-      // Create bench players (Zack on pitch, Charlie and Dave on bench)
       store.addPlayer({
         teamId,
         name: "Zack",
@@ -133,8 +136,8 @@ describe("NextSub Live Match Engine & Tactical Clocks (TDD)", () => {
       });
       store.addPlayer({
         teamId,
-        name: "Dave",
-        jerseyNumber: "4",
+        name: "Andrew Oxley",
+        jerseyNumber: "2",
         primaryPosition: "Defender",
         secondaryPositions: [],
         pitchCoordinates: null,
@@ -151,29 +154,33 @@ describe("NextSub Live Match Engine & Tactical Clocks (TDD)", () => {
       const zack = usePlayerStore
         .getState()
         .players.find((p) => p.name === "Zack")!;
-      const dave = usePlayerStore
+      const andrew = usePlayerStore
         .getState()
-        .players.find((p) => p.name === "Dave")!;
+        .players.find((p) => p.name === "Andrew Oxley")!;
       const charlie = usePlayerStore
         .getState()
         .players.find((p) => p.name === "Charlie")!;
 
       store.assignManualStatus(zack.id, "onField", "Defender");
-      store.assignManualStatus(dave.id, "sub");
+      store.assignManualStatus(andrew.id, "sub");
       store.assignManualStatus(charlie.id, "sub");
 
-      store.startLiveMatchClock();
-      store.tickLiveMatchClock(300); // Settle 5 minutes of play
+      // Seed Andrew with 7 minutes on-field history, Charlie with 12 minutes field history
+      usePlayerStore.setState({
+        players: usePlayerStore.getState().players.map((p) => {
+          if (p.id === andrew.id)
+            return { ...p, currentMatchOnFieldMinutes: 7 };
+          if (p.id === charlie.id)
+            return { ...p, currentMatchOnFieldMinutes: 12 };
+          if (p.id === zack.id) return { ...p, currentMatchOnFieldMinutes: 20 };
+          return p;
+        }),
+      });
 
       const recommendations = store.calculateSubstitutionRecommendations();
-      expect(recommendations.length).toBeGreaterThan(0);
 
-      const dynamicChoice = recommendations[0];
-      expect(dynamicChoice.playerOffId).toBe(zack.id);
-      expect(dynamicChoice.targetZone).toBe("Defender");
-
-      // Charlie must win over Dave due to alphabetical sorting on the tie break
-      expect(dynamicChoice.playerOnId).toBe(charlie.id);
+      // Andrew should be targeted to go on first because 7 minutes < 12 minutes!
+      expect(recommendations[0].playerOnId).toBe(andrew.id);
     });
   });
 

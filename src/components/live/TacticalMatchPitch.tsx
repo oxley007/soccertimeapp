@@ -64,83 +64,86 @@ export function TacticalMatchPitch({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionTitle}>⚽ Tactical Match Pitch Matrix</Text>
+      {/* 🚀 Opening the Unified Canvas Wrapper here to capture all coordinates globally */}
+      <View style={styles.unifiedCanvasWrapper}>
+        <Text style={styles.sectionTitle}>⚽ Tactical Match Pitch Matrix</Text>
 
-      {/* --- PITCH FIELD GRID AREA WITH TRUE VECTOR HALF-FIELD MARKINGS --- */}
-      <View
-        style={styles.pitchContainer}
-        ref={pitchRef}
-        collapsable={false}
-        onLayout={handlePitchLayout}
-      >
-        <View style={styles.pitchMarkingsAbsoluteLayer} pointerEvents="none">
-          <View style={styles.halfWayLine} />
-          <View style={styles.centerCircleArc} />
-          <View style={styles.penaltyAreaBox} />
-          <View style={styles.goalAreaBox} />
+        {/* --- PITCH FIELD GRID AREA WITH TRUE VECTOR HALF-FIELD MARKINGS --- */}
+        <View
+          style={styles.pitchContainer}
+          ref={pitchRef}
+          collapsable={false}
+          onLayout={handlePitchLayout}
+        >
+          <View style={styles.pitchMarkingsAbsoluteLayer} pointerEvents="none">
+            <View style={styles.halfWayLine} />
+            <View style={styles.centerCircleArc} />
+            <View style={styles.penaltyAreaBox} />
+            <View style={styles.goalAreaBox} />
+          </View>
+
+          {rows.map((row) => (
+            <View key={row} style={styles.rowContainer}>
+              <View style={styles.rowLabelContainer}>
+                <Text style={styles.rowLabel}>
+                  {row.substring(0, 3).toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.slotsWrapper}>
+                {columns.map((colIndex) => {
+                  const assignedPlayer = onFieldPlayers.find(
+                    (p) =>
+                      p.pitchCoordinates?.row === row &&
+                      p.pitchCoordinates?.colIndex === colIndex,
+                  );
+
+                  return (
+                    <View key={colIndex} style={styles.gridSlot}>
+                      {assignedPlayer ? (
+                        <View style={styles.pitchTokenWrapper}>
+                          <DraggablePlayerToken
+                            player={assignedPlayer}
+                            pitchLayout={pitchLayout}
+                            pitchRef={pitchRef}
+                            onAssignPlayer={onAssignPlayer}
+                            onTapPlayer={() =>
+                              setSelectedProfilePlayer(assignedPlayer)
+                            }
+                          />
+                        </View>
+                      ) : (
+                        <Text style={styles.emptySlotText}>+</Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
         </View>
 
-        {rows.map((row) => (
-          <View key={row} style={styles.rowContainer}>
-            <View style={styles.rowLabelContainer}>
-              <Text style={styles.rowLabel}>
-                {row.substring(0, 3).toUpperCase()}
-              </Text>
-            </View>
-            <View style={styles.slotsWrapper}>
-              {columns.map((colIndex) => {
-                const assignedPlayer = onFieldPlayers.find(
-                  (p) =>
-                    p.pitchCoordinates?.row === row &&
-                    p.pitchCoordinates?.colIndex === colIndex,
-                );
-
-                return (
-                  <View key={colIndex} style={styles.gridSlot}>
-                    {assignedPlayer ? (
-                      <View style={styles.pitchTokenWrapper}>
-                        <DraggablePlayerToken
-                          player={assignedPlayer}
-                          pitchLayout={pitchLayout}
-                          pitchRef={pitchRef}
-                          onAssignPlayer={onAssignPlayer}
-                          onTapPlayer={() =>
-                            setSelectedProfilePlayer(assignedPlayer)
-                          }
-                        />
-                      </View>
-                    ) : (
-                      <Text style={styles.emptySlotText}>+</Text>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        ))}
+        {/* --- SQUAD BENCH POOL AREA --- */}
+        <Text style={styles.sectionTitle}>
+          🪑 Squad Bench Pool (Drag to Field / Tap for stats/edit)
+        </Text>
+        <View style={styles.benchContainer}>
+          {subPlayers.length === 0 ? (
+            <Text style={styles.emptyBenchText}>No players on the bench</Text>
+          ) : (
+            subPlayers.map((player) => (
+              <DraggablePlayerToken
+                key={player.id}
+                player={player}
+                pitchLayout={pitchLayout}
+                pitchRef={pitchRef}
+                onAssignPlayer={onAssignPlayer}
+                onTapPlayer={() => setSelectedProfilePlayer(player)}
+              />
+            ))
+          )}
+        </View>
       </View>
-
-      {/* --- SQUAD BENCH POOL AREA --- */}
-      <Text style={styles.sectionTitle}>
-        🪑 Squad Bench Pool (Drag to Field / Tap for stats/edit)
-      </Text>
-      <View style={styles.benchContainer}>
-        {subPlayers.length === 0 ? (
-          <Text style={styles.emptyBenchText}>No players on the bench</Text>
-        ) : (
-          subPlayers.map((player) => (
-            <DraggablePlayerToken
-              key={player.id}
-              player={player}
-              pitchLayout={pitchLayout}
-              pitchRef={pitchRef}
-              onAssignPlayer={onAssignPlayer}
-              onTapPlayer={() => setSelectedProfilePlayer(player)}
-            />
-          ))
-        )}
-      </View>
-
+      {/* ✅ Unified Canvas Wrapper closed cleanly */}
       {/* --- LIVE METRIC EDITING INTERACTIVE OVERLAY MODAL --- */}
       {selectedProfilePlayer && (
         <PlayerMetricsEditModal
@@ -565,7 +568,10 @@ function PlayerMetricsEditModal({
    🎨 DESIGN STYLESHEET LAYOUT MAPS
    ========================================================================== */
 const styles = StyleSheet.create({
-  container: { padding: 12, backgroundColor: "#111" },
+  container: {
+    padding: 12,
+    backgroundColor: "#111",
+  },
   sectionTitle: {
     color: "#fff",
     fontSize: 14,
@@ -574,6 +580,15 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
+  // 🎨 Add this to your stylesheet maps:
+  unifiedCanvasWrapper: {
+    width: "100%",
+    position: "relative",
+    overflow: "visible", // 🔓 Allows children tokens to cross bounds smoothly
+    zIndex: 50,
+  },
+
+  // Clean up your existing container styles to unbind them completely:
   pitchContainer: {
     backgroundColor: "#2e6f40",
     borderRadius: 8,
@@ -585,8 +600,20 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     height: 260,
     position: "relative",
-    overflow: "hidden",
+    overflow: "visible", // 🔓 Ensure overflow is entirely visible here too
   },
+  benchContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    backgroundColor: "transparent",
+    borderRadius: 8,
+    padding: 10,
+    minHeight: 80,
+    borderWidth: 2,
+    borderColor: "#999",
+    overflow: "visible", // 🔓 Fully unbounded
+  },
+
   pitchMarkMarkingsAbsoluteLayer: {
     position: "absolute",
     top: 0,
@@ -654,7 +681,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     height: 56,
     marginVertical: 4,
-    zIndex: 10,
+    // ✅ FIXED: Keeps individual slot rows organized behind the active drag token layers
+    zIndex: 1,
   },
   rowLabelContainer: {
     width: 40,
@@ -689,21 +717,13 @@ const styles = StyleSheet.create({
     height: "100%",
     alignItems: "center",
     justifyContent: "center",
+    // ✅ FIXED: Ensures cell wrapper view leaves overflow tracking entirely unbound
+    overflow: "visible",
   },
   emptySlotText: {
     color: "rgba(255,255,255,0.2)",
     fontSize: 16,
     fontWeight: "300",
-  },
-  benchContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    backgroundColor: "#222",
-    borderRadius: 8,
-    padding: 10,
-    minHeight: 80,
-    borderWidth: 1,
-    borderColor: "#333",
   },
   emptyBenchText: {
     color: "#666",
@@ -756,6 +776,7 @@ const styles = StyleSheet.create({
   },
   smallMinTextField: { fontSize: 5 },
 });
+
 const modalStyles = StyleSheet.create({
   modalBlurOverlayContainer: {
     flex: 1,
