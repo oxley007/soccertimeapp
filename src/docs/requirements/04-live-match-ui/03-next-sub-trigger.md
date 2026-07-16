@@ -1,0 +1,1 @@
+Next Sub Trigger & Recommendations [COMPLETED]: Interactive NextSubBanner widget dashboard. Sub-off and sub-on pairs display precise active minutes played alongside an atomic single-swap execution action (swap-horizontal native icon button) to rotate assets independently.

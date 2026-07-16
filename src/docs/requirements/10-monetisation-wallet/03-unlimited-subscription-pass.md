@@ -1,0 +1,1 @@
+Unlimited Subscription Pass [COMPLETED]: Integrated an Unlimited Access Gate bypass. If a user is flagged as isSubscribed: true, token wallet balances remain completely untouched during premium operation passes.

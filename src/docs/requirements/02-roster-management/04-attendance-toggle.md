@@ -1,0 +1,1 @@
+Match Attendance Toggle [COMPLETED]: High-performance pre-game checklist built as an expandable accordion list row (PlayerCardItem) with dedicated right-aligned control targets. Absent players are styled with a line-through, lowered opacity, and are strictly isolated and ignored by live calculation passes.

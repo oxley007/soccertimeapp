@@ -70,6 +70,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           ...payload,
           id: Math.random().toString(36).substring(2, 9),
           createdAt: Date.now(),
+          isAttending: true,
           currentStatus: "sub",
           currentMatchOnFieldMinutes: 0,
           currentMatchAsSubMinutes: 0,
@@ -129,6 +130,16 @@ export const usePlayerStore = create<PlayerStoreState>()(
       deletePlayer: (id) => {
         set((state) => ({
           players: state.players.filter((player) => player.id !== id),
+        }));
+      },
+
+      togglePlayerAttendance: (playerId) => {
+        set((state) => ({
+          players: state.players.map((player) =>
+            player.id === playerId
+              ? { ...player, isAttending: !player.isAttending }
+              : player,
+          ),
         }));
       },
 
@@ -411,7 +422,11 @@ export const usePlayerStore = create<PlayerStoreState>()(
       calculateSubstitutionRecommendations: () => {
         const { players, currentTeamId, suggestedSubGroupSize, matchConfig } =
           get();
-        const teamPlayers = players.filter((p) => p.teamId === currentTeamId);
+
+        // 1️⃣ Strict Attendance Isolation Layer: Only pull players checked-in as attending!
+        const teamPlayers = players.filter(
+          (p) => p.teamId === currentTeamId && p.isAttending === true,
+        );
 
         let onFieldPlayers = teamPlayers.filter(
           (p) => p.currentStatus === "onField",
@@ -569,7 +584,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           players: [],
           teams: [],
           currentTeamId: null,
-          tokens: 10, // ✅ NEW: Reset to free tier default
+          tokens: 10,
           isSubscribed: false,
           matchConfig: {
             matchDuration: 40,

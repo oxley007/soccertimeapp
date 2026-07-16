@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { analyticsService } from "../../services/analytics";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 interface MonetisationStoreModalProps {
@@ -22,13 +23,36 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
 }) => {
   const store = usePlayerStore();
 
+  // 📊 Vector 1: Track Paywall Visibility and Friction Intercepts
+  React.useEffect(() => {
+    if (visible) {
+      analyticsService.trackEvent("MONETISATION_INTERCEPT_SHOWN", {
+        interceptTriggerReason: "zero_balance",
+      });
+    }
+  }, [visible]);
+
   const handlePurchaseBundle = (amount: number, priceLabel: string) => {
+    // 📊 Vector 2: Track Token Bundle Selection Clicks
+    analyticsService.trackEvent("TOKEN_PURCHASE_ATTEMPTED", {
+      tierId: amount === 10 ? "bundle_10" : "bundle_50",
+      priceInCents: amount === 10 ? 299 : 999,
+    });
+
     store.purchaseTokens(amount);
     Alert.alert("Success", `Purchased ${amount} Tokens via ${priceLabel}!`);
     onClose();
   };
 
   const handleToggleSub = () => {
+    // 📊 Vector 3: Track Unlimited Monthly Pass Purchase Path Intentions
+    if (!store.isSubscribed) {
+      analyticsService.trackEvent("TOKEN_PURCHASE_ATTEMPTED", {
+        tierId: "unlimited_monthly",
+        priceInCents: 499,
+      });
+    }
+
     const nextState = !store.isSubscribed;
     store.toggleSubscription(nextState);
     Alert.alert(

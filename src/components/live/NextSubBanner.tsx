@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { analyticsService } from "../../services/analytics";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { SubstitutionRecommendation } from "../../types/player";
 import { PositionChip } from "../ui/PositionChip";
@@ -65,11 +66,33 @@ export const NextSubBanner: React.FC<NextSubBannerProps> = ({
   };
 
   const handleRevealRecommendations = () => {
+    // 📊 Fire analytics utilizing your exact type contract fields:
+    analyticsService.trackEvent("ROTATION_SUGGESTION_REQUESTED", {
+      availableBenchCount: store.players.filter(
+        (p) => p.teamId === currentTeamId && p.currentStatus === "sub",
+      ).length,
+      activeFieldCount: store.players.filter(
+        (p) => p.teamId === currentTeamId && p.currentStatus === "onField",
+      ).length,
+      tokenBalanceRemaining: store.tokens ?? 0,
+    });
+
     loadRecommendationsFromStore();
   };
 
   // ✨ NEW: Paid refresh handler that charges an extra credit to recalculate on demand
   const handlePaidRefresh = () => {
+    // 📊 Fire analytics utilizing your exact type contract fields:
+    analyticsService.trackEvent("ROTATION_SUGGESTION_REQUESTED", {
+      availableBenchCount: store.players.filter(
+        (p) => p.teamId === currentTeamId && p.currentStatus === "sub",
+      ).length,
+      activeFieldCount: store.players.filter(
+        (p) => p.teamId === currentTeamId && p.currentStatus === "onField",
+      ).length,
+      tokenBalanceRemaining: store.tokens ?? 0,
+    });
+
     const success = loadRecommendationsFromStore();
     if (success) {
       Alert.alert(

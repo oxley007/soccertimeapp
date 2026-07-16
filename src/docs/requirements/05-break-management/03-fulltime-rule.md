@@ -1,0 +1,1 @@
+Fulltime Rule [COMPLETED]: If a sub window starts within the final 5% threshold right before fulltime (e.g. 38m to 40m), the window is completely eliminated and suppressed to avoid redundant late-game adjustments.

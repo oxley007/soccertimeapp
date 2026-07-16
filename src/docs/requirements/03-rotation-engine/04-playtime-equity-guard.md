@@ -1,0 +1,1 @@
+Playtime Equity Guard [COMPLETED]: Enforces a strict threshold loop—sub recommendations are only generated if the incoming bench player has strictly less total field time than the outgoing asset. If bench assets have played more, the entry is filtered out to maintain equity.

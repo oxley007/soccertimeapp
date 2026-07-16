@@ -1,0 +1,1 @@
+Real-Time Positional Minutage Tracking [COMPLETED]: When a game clock ticks, the engine updates the player's general runtime and automatically pushes minutes into their specific currentMatchPositionRecords breakdown array. Tapping any card opens a slide modal displaying an accurate, multi-coloured percentage bar chart of positions played.

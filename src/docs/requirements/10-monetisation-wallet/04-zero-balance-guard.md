@@ -1,0 +1,1 @@
+Zero-Balance Guard [COMPLETED]: A hard-stop intercept modal handler (MonetisationStoreModal) that catches failed deductions when wallet credits equal 0. It intercepts premium actions instantly and launches the consumable bundle checkout drawer ($2.99 for 10 tokens, $9.99 for 50 tokens, or $4.99/mo for unlimited use).

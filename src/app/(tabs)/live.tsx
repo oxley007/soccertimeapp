@@ -12,6 +12,7 @@ import { NextSubBanner } from "../../components/live/NextSubBanner";
 import { TacticalMatchPitch } from "../../components/live/TacticalMatchPitch";
 import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
 import { TokenWalletWidget } from "../../components/ui/TokenWalletWidget";
+import { analyticsService } from "../../services/analytics";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 export default function LiveMatchCenterScreen() {
@@ -24,6 +25,12 @@ export default function LiveMatchCenterScreen() {
   // Monetisation UI Local Visibility States
   const [storeVisible, setStoreVisible] = useState(false);
   const [isHardStop, setIsHardStop] = useState(false);
+
+  useEffect(() => {
+    analyticsService.trackEvent("SCREEN_VIEW", {
+      screenName: "live_match_center",
+    });
+  }, []);
 
   const tickLiveMatchClock = usePlayerStore(
     (state) => state.tickLiveMatchClock,

@@ -1,0 +1,1 @@
+Goalie Exclusion Logic [COMPLETED]: Subtracts 1 field spot and 1 player from rotation calculations when disabled. Enforces strict goalie protections in the matching engine loop—outfielders cannot be recommended for goal keeper slots, and goalkeepers cannot rotate into outfield positions.

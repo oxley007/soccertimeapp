@@ -1,0 +1,1 @@
+Shortfall Candidate Warnings [COMPLETED]: If the equity guard blocks a swap, creating fewer suggestions than the sub-block size target, an intelligent dashboard warning notification renders: "Only X bench players currently have less playtime than players on the field."

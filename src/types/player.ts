@@ -33,6 +33,7 @@ export interface Player {
   primaryPosition: FootballPosition | null;
   secondaryPositions: FootballPosition[];
   createdAt: number;
+  isAttending: boolean;
   // --- New Live Match Properties (Equipped with clean structural defaults) ---
   currentStatus: PlayerMatchStatus;
   currentMatchOnFieldMinutes: number;
@@ -46,6 +47,7 @@ export type CreatePlayerPayload = Omit<
   Player,
   | "id"
   | "createdAt"
+  | "isAttending"
   | "currentStatus"
   | "currentMatchOnFieldMinutes"
   | "currentMatchAsSubMinutes"
@@ -94,6 +96,8 @@ export interface PlayerStoreState {
   deletePlayer: (id: string) => void;
   syncToFirebase: (userId: string, matchId: string) => Promise<void>;
   resetStore: () => void;
+
+  togglePlayerAttendance: (playerId: string) => void;
 
   // Match Configurations
   matchConfig: MatchConfig;

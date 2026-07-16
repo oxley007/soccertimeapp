@@ -37,6 +37,11 @@ export default function RosterSetupScreen() {
   const updateMatchConfig = usePlayerStore((state) => state.updateMatchConfig);
   const resetStore = usePlayerStore((state) => state.resetStore);
 
+  // ✨ NEW: Selector mapping for player match check-ins
+  const togglePlayerAttendance = usePlayerStore(
+    (state) => state.togglePlayerAttendance,
+  );
+
   const currentTeamPlayers = useMemo(
     () => allPlayers.filter((p) => p.teamId === currentTeamId),
     [allPlayers, currentTeamId],
@@ -140,39 +145,16 @@ export default function RosterSetupScreen() {
             data={currentTeamPlayers}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContainer}
+            // ✨ Conditional rendering based on list length
             ListHeaderComponent={
-              <View style={{ marginBottom: 12 }}>
-                <MatchMetricsCard
-                  teamName={activeTeamName}
-                  matchConfig={matchConfig}
-                  currentTeamPlayers={currentTeamPlayers}
-                  targetPlaytime={targetPlaytime}
-                  optimalSubGroup={optimalSubGroup}
-                  rotationInterval={rotationInterval}
-                  onToggleGoalie={() =>
-                    updateMatchConfig({
-                      includeGoalie: !matchConfig.includeGoalie,
-                    })
-                  }
-                  onOpenSettings={() => setShowSettings(!showSettings)}
-                  renderSettingsDropdown={
-                    showSettings ? (
-                      <MatchSettingsModal
-                        matchConfig={matchConfig}
-                        currentTeamPlayers={currentTeamPlayers}
-                        onApplySettings={handleApplySettings}
-                        onUpdateSubGroupSizeOverride={
-                          handleUpdateSubGroupSizeOverride
-                        }
-                        onClose={() => setShowSettings(false)}
-                      />
-                    ) : null
-                  }
-                />
-                <Text style={styles.sectionHeading}>
-                  Registered Squad Members (Tap name to edit)
-                </Text>
-              </View>
+              currentTeamPlayers && currentTeamPlayers.length > 0 ? (
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={styles.sectionHeading}>
+                    Registered Squad Members (Tap card to edit inline / Checkbox
+                    toggles attendance)
+                  </Text>
+                </View>
+              ) : null
             }
             ListEmptyComponent={
               <Text style={styles.emptyText}>
@@ -188,15 +170,48 @@ export default function RosterSetupScreen() {
                   if (editingPlayerId === id) setEditingPlayerId(null);
                   deletePlayer(id);
                 }}
+                onToggleAttendance={(id) => togglePlayerAttendance(id)}
               />
             )}
             ListFooterComponent={
-              <PlayerFormPanel
-                editingPlayerId={editingPlayerId}
-                players={allPlayers}
-                onSavePlayer={handleSaveOrUpdatePlayer}
-                onCancel={() => setEditingPlayerId(null)}
-              />
+              <View style={{ marginTop: 12 }}>
+                <PlayerFormPanel
+                  editingPlayerId={editingPlayerId}
+                  players={allPlayers}
+                  onSavePlayer={handleSaveOrUpdatePlayer}
+                  onCancel={() => setEditingPlayerId(null)}
+                />
+
+                <View style={{ marginTop: 0 }}>
+                  <MatchMetricsCard
+                    teamName={activeTeamName}
+                    matchConfig={matchConfig}
+                    currentTeamPlayers={currentTeamPlayers}
+                    targetPlaytime={targetPlaytime}
+                    optimalSubGroup={optimalSubGroup}
+                    rotationInterval={rotationInterval}
+                    onToggleGoalie={() =>
+                      updateMatchConfig({
+                        includeGoalie: !matchConfig.includeGoalie,
+                      })
+                    }
+                    onOpenSettings={() => setShowSettings(!showSettings)}
+                    renderSettingsDropdown={
+                      showSettings ? (
+                        <MatchSettingsModal
+                          matchConfig={matchConfig}
+                          currentTeamPlayers={currentTeamPlayers}
+                          onApplySettings={handleApplySettings}
+                          onUpdateSubGroupSizeOverride={
+                            handleUpdateSubGroupSizeOverride
+                          }
+                          onClose={() => setShowSettings(false)}
+                        />
+                      ) : null
+                    }
+                  />
+                </View>
+              </View>
             }
           />
         )}
@@ -206,7 +221,13 @@ export default function RosterSetupScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0F172A" },
+  container: {
+    flex: 1,
+    backgroundColor: "#0F172A",
+  },
+  listContainer: {
+    paddingBottom: 40,
+  },
   onboardingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -225,21 +246,22 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
   },
-  listContainer: { paddingVertical: 12 },
   sectionHeading: {
-    color: "#94A3B8",
-    fontSize: 11,
+    color: "#64748B",
+    fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
-    letterSpacing: 1,
-    marginHorizontal: 16,
+    letterSpacing: 0.5,
     marginTop: 16,
+    marginBottom: 8,
+    marginHorizontal: 16,
   },
   emptyText: {
-    color: "#64748B",
-    textAlign: "center",
-    marginTop: 30,
+    color: "#94A3B8",
     fontSize: 13,
+    textAlign: "center",
     fontStyle: "italic",
+    marginTop: 20,
+    marginHorizontal: 16,
   },
 });
