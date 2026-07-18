@@ -47,4 +47,32 @@ describe("Amplitude Analytics Infrastructure Suite", () => {
       payload,
     );
   });
+
+  it("should capture and process complete game metrics asynchronously matching SR-2 criteria", () => {
+    const trackingPayload = {
+      matchId: "match-abc-123",
+      totalDurationMinutes: 40,
+      playerCount: 9,
+      timestamp: 1784260000000,
+    };
+
+    // Act
+    analyticsService.trackEvent("MATCH_COMPLETED", trackingPayload);
+
+    // Assert immediately before microtask processing
+    expect(amplitude.track).not.toHaveBeenCalled();
+
+    // Fast-forward processing loops inside the fake timer landscape
+    jest.runAllTimers();
+
+    // Assert stream validation
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.stringContaining("MATCH_COMPLETED"),
+      trackingPayload,
+    );
+    expect(amplitude.track).toHaveBeenCalledWith(
+      "MATCH_COMPLETED",
+      trackingPayload,
+    );
+  });
 });

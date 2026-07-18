@@ -21,4 +21,10 @@ export interface GrowthEventPayloads {
     tierId: "bundle_10" | "bundle_50" | "unlimited_monthly";
     priceInCents: number;
   };
+  MATCH_COMPLETED: {
+    matchId: string;
+    totalDurationMinutes: number;
+    playerCount: number;
+    timestamp: number;
+  };
 }

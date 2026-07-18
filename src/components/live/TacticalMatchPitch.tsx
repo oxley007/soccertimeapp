@@ -77,7 +77,17 @@ export function TacticalMatchPitch({
         >
           <View style={styles.pitchMarkingsAbsoluteLayer} pointerEvents="none">
             <View style={styles.halfWayLine} />
-            <View style={styles.centerCircleArc} />
+
+            {/* Halfway line bottom center circle arc */}
+            <View style={styles.centerCircleWrapper}>
+              <View style={styles.centerCircleArc} />
+            </View>
+
+            {/* 👇 NEW: Penalty area top arc overlay */}
+            <View style={styles.penaltyArcWrapper}>
+              <View style={styles.penaltyArc} />
+            </View>
+
             <View style={styles.penaltyAreaBox} />
             <View style={styles.goalAreaBox} />
           </View>
@@ -638,11 +648,21 @@ const styles = StyleSheet.create({
     height: 3,
     backgroundColor: "rgba(255,255,255,0.45)",
   },
+  // 1. Add this wrapper style to crop the circle cleanly
+  centerCircleWrapper: {
+    position: "absolute",
+    top: 0, // Pins it directly to the halfway line
+    left: "50%",
+    marginLeft: -30, // Half of the circle width (60 / 2)
+    width: 60,
+    height: 30, // Exactly half of the circle height (60 / 2)
+    overflow: "hidden", // ✂️ Cuts off everything outside this box
+  },
+  // 2. Update your circle style
   centerCircleArc: {
     position: "absolute",
-    top: -30,
-    left: "50%",
-    marginLeft: -30,
+    top: -30, // Shifts the circle up by 30px so only the bottom half sits in the wrapper
+    left: 0,
     width: 60,
     height: 60,
     borderRadius: 30,
@@ -650,6 +670,30 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.45)",
     backgroundColor: "transparent",
   },
+
+  // Places a 60x30px clipping box exactly above the penalty area
+  penaltyArcWrapper: {
+    position: "absolute",
+    bottom: 64, // Matches penaltyAreaBox height (64px) to sit right on top of it
+    left: "50%",
+    marginLeft: -30, // Center it horizontally (Half of the 60px arc width)
+    width: 60,
+    height: 30, // Half of the circle height
+    overflow: "hidden", // ✂️ Cuts off the bottom half of the circle
+  },
+  // The circle inside that shifts down so only the top half shows
+  penaltyArc: {
+    position: "absolute",
+    top: 0, // Kept at the top edge of the wrapper box
+    left: 0,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.45)",
+    backgroundColor: "transparent",
+  },
+
   penaltyAreaBox: {
     position: "absolute",
     bottom: 0,

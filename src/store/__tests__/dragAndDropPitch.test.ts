@@ -18,6 +18,7 @@ describe("NextSub Drag & Drop Tactical Pitch Matrix (TDD)", () => {
       jerseyNumber: "AO",
       primaryPosition: "Forward",
       secondaryPositions: [],
+      pitchCoordinates: null,
     });
 
     const player = usePlayerStore.getState().players[0];
@@ -33,6 +34,7 @@ describe("NextSub Drag & Drop Tactical Pitch Matrix (TDD)", () => {
       jerseyNumber: "AO",
       primaryPosition: "Forward",
       secondaryPositions: [],
+      pitchCoordinates: null,
     });
 
     const playerId = usePlayerStore.getState().players[0].id;

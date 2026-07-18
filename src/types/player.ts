@@ -64,6 +64,7 @@ export interface MatchConfig {
 }
 
 export interface LiveMatchState {
+  activeMatchId: string | null;
   isActive: boolean;
   elapsedSeconds: number;
   currentPeriod: number; // 1st half = 1, 2nd half = 2
@@ -94,7 +95,6 @@ export interface PlayerStoreState {
   addPlayer: (payload: CreatePlayerPayload) => void;
   updatePlayer: (id: string, payload: UpdatePlayerPayload) => void;
   deletePlayer: (id: string) => void;
-  syncToFirebase: (userId: string, matchId: string) => Promise<void>;
   resetStore: () => void;
 
   togglePlayerAttendance: (playerId: string) => void;
@@ -140,4 +140,6 @@ export interface PlayerStoreState {
   deductToken: () => boolean;
   purchaseTokens: (amount: number) => void;
   toggleSubscription: (active: boolean) => void;
+
+  completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
 }

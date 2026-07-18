@@ -4,11 +4,11 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { MatchMetricsCard } from "../../components/match/MatchMetricsCard";
 import { MatchSettingsModal } from "../../components/match/MatchSettingsModal";
 import { PlayerCardItem } from "../../components/roster/PlayerCardItem";

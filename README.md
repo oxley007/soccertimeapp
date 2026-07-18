@@ -1,56 +1,124 @@
-# Welcome to your Expo app 👋
+# NextSub ⚽
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+NextSub is a high-performance, test-driven iPad and iOS mobile application built with React Native and Expo. It removes the administrative cognitive load from amateur and youth football (soccer) coaches by automating equal-playtime distributions.
 
-## Get started
+Equipped with a zero-dependency mathematical vector pitch layout grid, a smart period-suppression engine, and a secure credit-wallet monetization framework, NextSub guarantees structural game equity while maintaining real-time tactical flexibility.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## 🚀 Core Value Proposition & Engine Math
 
-2. Start the app
+- **Equal-Playtime Automation:** The core rotation engine distributes on-field minutes equally among attending squad assets, dynamically recalibrating runtimes against live match tickers.
+- **Playtime Equity Guard:** Substitutions strictly enforce developmental equity. A bench asset will only be recommended to sub-on if their current total playtime is strictly less than or equal to the on-field player being replaced.
+- **Intelligent Shortfall Intercepts:** When bench assets hold more runtime than field assets, the rotation engine halts to protect equity, surfaces a dashboard alert, and calculates the exact asset shortfall.
+- **Two-Way 5% Boundary Suppression:** Sub notifications are intelligently grouped under a single "Halftime Break" marker if they occur within 5% before/after the whistle, or completely eliminated if they fall within the final 5% match threshold right before full-time.
+- **Positional Role Hierarchy Optimization:** When a player is flagged to sub-off, the engine tracks their exact current position zone and queries the bench using a strict capability hierarchy. It targets players with matching primary preferred positions first, falls back to checked secondary positions next, and defaults to wider outfield assets only as a last resort.
+- **Goalkeeper Enclave Isolation:** To protect the specialized nature of the goalkeeper position, the rotation engine segregates the goal box completely. Outfield assets are blocked from rotating into the goalie slot, and designated goalkeepers are prevented from accidentally swapping into outfield positions.
 
-   ```bash
-   npx expo start
-   ```
+---
 
-In the output, you'll find options to open the app in a
+## 🛠️ Tech Stack & Technical Infrastructure
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- **Framework:** Expo React Native (TypeScript Core) running SDK 56 layout environments.
+- **Routing:** File-based navigation architecture driven by `Expo Router`.
+- **State Architecture:** Persistent client state orchestration powered by `Zustand`, partialized via `@react-native-async-storage/async-storage` for auto-hydration across reboots.
+- **Physics & Gestures:** Native UI thread kinematics managed by `React Native Gesture Handler` and `Reanimated 3`.
+- **Vector Engine:** Scalable layout grid using high-performance pointer containment rules (`pointerEvents="none"`) inside a standard 4×7 cell mesh matrix.
+- **Test-Driven Development (TDD):** Automated terminal unit checks built with `Jest` and `jest-expo`.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+---
 
-## Get a fresh project
+## 📂 Architecture Tree & File Manifest
 
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+src/
+├── app/
+│   ├── (tabs)/
+│   │   ├── _layout.tsx      # Global sticky footer navigation layout wrapper
+│   │   ├── index.tsx        # Setup Workspace Screen (Roster, multi-team profiles & settings)
+│   │   └── live.tsx         # Live Match Center (Master clock, timeline & vector canvas pitch)
+│   └── _layout.tsx          # Application entry engine (Gesture & hydration providers)
+├── components/
+│   ├── live/
+│   │   ├── LiveMatchHeader.tsx     # Match timeline, multi-stepper scoreboards & master clock
+│   │   ├── NextSubBanner.tsx       # Paid rotation dashboard, shortfall warnings & inline config
+│   │   └── TacticalMatchPitch.tsx  # Pure stylesheet vector half-pitch matrix & gesture nodes
+│   ├── match/
+│   │   ├── MatchMetricsCard.tsx
+│   │   └── MatchSettingsModal.tsx  # Dropdown configuration drawer for match formats
+│   ├── roster/
+│   │   ├── PlayerCardItem.tsx      # Expandable accordion roster row with isolated checkboxes
+│   │   └── PlayerFormPanel.tsx     # Profile CRUD input editor panel running inline or at baseline
+│   ├── team/
+│   │   ├── TeamChipsSlider.tsx
+│   │   └── TeamWorkspacePanel.tsx
+│   └── ui/
+│       ├── MonetisationStoreModal.tsx # Zero-Balance Guard payment gateway portal
+│       ├── PositionChip.tsx
+│       └── TokenWalletWidget.tsx      # Floating credit balance and premium tier indicator
+├── store/
+│   ├── __tests__/                 # 🧪 41-Spec Automated TDD Framework Suite
+│   │   ├── attendance.test.ts     # Attendance eligibility isolation logic checks
+│   │   ├── dragAndDropPitch.test.ts # Mathematical layout gesture coordinate drops
+│   │   ├── liveMatchEngine.test.ts  # 5% suppression rules & minute-tick minute trackers
+│   │   ├── tokenWalletLedger.test.ts # Zero-Balance guards & premium sub bypass conditions
+│   │   └── teamCrud.test.ts       # Team persistence array cascading deletions
+│   └── usePlayerStore.ts          # Central Zustand state engine & data partialization maps
+└── types/
+    └── player.ts                  # Shared strict TypeScript interface configurations
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-### Other setup steps
+## 🪙 Monetization Ledger & Gate Assets
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+NextSub includes a commercial ledger system managed by the client state configuration layer:
 
-## Learn more
+1.  **Free Tier Starter Bundle:** Users default to 10 free translation tokens upon registration.
+2.  **Pay-Per-Click Deductions:** Accessing premium assets (expanding "Suggest Next Rotation Block" or running the paid "Recalculate Suggestions" button) deducts exactly 1 token from the wallet ledger balance.
+3.  **Zero-Balance Guard:** If wallet tokens equal 0, a hard-stop modal intercepts further actions, blocking layout updates and prompting a checkout sheet ($2.99 for 10 tokens, $9.99 for 50 tokens).
+4.  **Unlimited Pro Pass Bypass:** Activating a premium membership pass ($4.99/mo) sets `isSubscribed: true`, allowing the user to bypass token deductions entirely while keeping their wallet balance untouched.
 
-To learn more about developing your project with Expo, look at the following resources:
+---
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## ⌨️ Developer Execution & Terminal Commands
 
-## Join the community
+### 1. Project Initialization
 
-Join our community of developers creating universal apps.
+Install all local dependency packages using legacy peer resolution modes to handle native version matching:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npm install --legacy-peer-deps
+```
+
+### 2. Execution of Automated TDD Test Suite (Jest)
+
+Run all 8 test suites and 41 test specs concurrently inside the terminal workspace environment:
+
+```bash
+npm test
+```
+
+To run Jest in active file watching mode while coding new features:
+
+```bash
+npm test -- --watch
+```
+
+### 3. Launch Development Server (iOS Simulator)
+
+Boot up your virtual devices and clear local bundler build caches cleanly:
+
+```bash
+npx expo start -c --ios
+```
+
+_Tip: If the Expo bundler is already running in your terminal shell window, press `i` to trigger the automatic iOS simulator launch sequence._
+
+### 4. Stop Virtual Environments
+
+Instantly kill all virtual device background instances on your Mac workstation:
+
+```bash
+killall Simulator
+```

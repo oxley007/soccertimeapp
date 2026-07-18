@@ -1,9 +1,14 @@
-import { collection, doc, getFirestore, writeBatch } from "firebase/firestore";
-import { create } from "zustand";
-// 1️⃣ Import the persist middleware and AsyncStorage
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { Player, PlayerStoreState, Team } from "../types/player";
+import { syncMatchToFirebase } from "../services/firebaseServices";
+import {
+  HistoricalPlayerMatchStats,
+  Player,
+  PlayerMatchStatus,
+  PlayerStoreState,
+  Team,
+} from "../types/player";
 
 export const usePlayerStore = create<PlayerStoreState>()(
   persist(
@@ -143,24 +148,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         }));
       },
 
-      syncToFirebase: async (userId, matchId) => {
-        const activePlayersList = get().players;
-        if (activePlayersList.length === 0) return;
-
-        const db = getFirestore();
-        const batch = writeBatch(db);
-
-        activePlayersList.forEach((player) => {
-          const playerDocRef = doc(
-            collection(db, "users", userId, "matches", matchId, "players"),
-            player.id,
-          );
-          batch.set(playerDocRef, player);
-        });
-
-        await batch.commit();
-      },
-
       // --- Match Engine Parameters ---
       matchConfig: {
         matchDuration: 40,
@@ -178,8 +165,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // --- ✅ NEW: Monetisation Actuators & Guard Rules ---
       deductToken: () => {
         const { isSubscribed, tokens } = get();
-        if (isSubscribed) return true; // Unlimited Subscription Gate Bypass
-        if (tokens <= 0) return false; // Hard Zero-Balance Guard Intercept
+        if (isSubscribed) return true;
+        if (tokens <= 0) return false;
 
         set((state) => ({ tokens: state.tokens - 1 }));
         return true;
@@ -256,21 +243,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
       // --- Option B: Live Match Clock States & Tactical Actuators ---
       liveMatch: {
+        activeMatchId: null,
         isActive: false,
         elapsedSeconds: 0,
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
-      },
-
-      startLiveMatchClock: () => {
-        set((state) => ({
-          liveMatch: {
-            ...state.liveMatch,
-            isActive: true,
-            intermissionActive: false,
-          },
-        }));
       },
 
       pauseLiveMatchClock: () => {
@@ -305,7 +283,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
           }));
           return { requestVibration };
         }
-
         const nextElapsedSeconds = liveMatch.elapsedSeconds + secondsDelta;
 
         if (
@@ -325,35 +302,28 @@ export const usePlayerStore = create<PlayerStoreState>()(
           return { requestVibration: false };
         }
 
-        // Inside src/store/usePlayerStore.ts -> tickLiveMatchClock
         if (nextElapsedSeconds > 0 && nextElapsedSeconds % 60 === 0) {
           set((state) => ({
             players: state.players.map((player) => {
               if (player.teamId !== state.currentTeamId) return player;
 
               if (player.currentStatus === "onField") {
-                // 1️⃣ Copy existing position log arrays safely
                 let updatedRecords = [...player.currentMatchPositionRecords];
-
-                // 2️⃣ Determine what zone row they are physically sitting in right now
                 const activeZone =
                   player.pitchCoordinates?.row ||
                   player.primaryPosition ||
                   "Midfielder";
 
-                // 3️⃣ Find if they already have an active timer for that role
                 const recordIdx = updatedRecords.findIndex(
                   (r) => r.position === activeZone,
                 );
 
                 if (recordIdx !== -1) {
-                  // Increment existing position cell metric
                   updatedRecords[recordIdx] = {
                     ...updatedRecords[recordIdx],
                     minutesPlayed: updatedRecords[recordIdx].minutesPlayed + 1,
                   };
                 } else {
-                  // Initialize a fresh position row ledger entry if it's their first minute there
                   updatedRecords.push({
                     position: activeZone,
                     minutesPlayed: 1,
@@ -364,7 +334,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
                   ...player,
                   currentMatchOnFieldMinutes:
                     player.currentMatchOnFieldMinutes + 1,
-                  currentMatchPositionRecords: updatedRecords, // ✅ Save updated role metrics
+                  currentMatchPositionRecords: updatedRecords,
                 };
               } else {
                 return {
@@ -409,7 +379,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         }));
       },
 
-      // ✅ UPDATED: Enforce credit deductions on line-up generation passes
       executeAutoLineup: () => {
         const didDeduct = get().deductToken();
         if (!didDeduct) {
@@ -418,12 +387,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
         return { success: true, tokenDeducted: !get().isSubscribed };
       },
 
-      // 1️⃣ Keep the raw math calculation free for underlying automated hooks
       calculateSubstitutionRecommendations: () => {
         const { players, currentTeamId, suggestedSubGroupSize, matchConfig } =
           get();
 
-        // 1️⃣ Strict Attendance Isolation Layer: Only pull players checked-in as attending!
         const teamPlayers = players.filter(
           (p) => p.teamId === currentTeamId && p.isAttending === true,
         );
@@ -435,7 +402,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
         if (onFieldPlayers.length === 0 || subPlayers.length === 0) return [];
 
-        // 1️⃣ Goalie Exclusion Logic Check
         if (!matchConfig.includeGoalie) {
           onFieldPlayers = onFieldPlayers.filter(
             (p) =>
@@ -445,12 +411,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
           subPlayers = subPlayers.filter((p) => p.primaryPosition !== "Goalie");
         }
 
-        // Sort Field Players descending by total minutes on field (most tired first)
         const sortedOnField = [...onFieldPlayers].sort(
           (a, b) => b.currentMatchOnFieldMinutes - a.currentMatchOnFieldMinutes,
         );
 
-        // Sort Bench Players ascending by total field minutes (least played comes on first)
         const sortedSub = [...subPlayers].sort((a, b) => {
           if (a.currentMatchOnFieldMinutes !== b.currentMatchOnFieldMinutes) {
             return a.currentMatchOnFieldMinutes - b.currentMatchOnFieldMinutes;
@@ -462,7 +426,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         const targetSubGroupSize =
           matchConfig.subGroupSizeOverride || suggestedSubGroupSize();
 
-        // 2️⃣ Core Mapping Loop
         for (let i = 0; i < sortedOnField.length; i++) {
           if (recommendations.length >= targetSubGroupSize) break;
 
@@ -476,14 +439,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
           const isGoalieZone = activeZone === "Goalie";
 
-          // Match Strategy 1: Find bench players with this primary position choice
           let pool = sortedSub.filter(
             (p) =>
               p.primaryPosition === activeZone &&
               !recommendations.some((r) => r.playerOnId === p.id),
           );
 
-          // Match Strategy 2: Check secondary capability positions
           if (pool.length === 0) {
             pool = sortedSub.filter(
               (p) =>
@@ -492,7 +453,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
             );
           }
 
-          // Match Strategy 3: General backup fallback (STRICTLY OUTFIELD ONLY)
           if (pool.length === 0 && !isGoalieZone) {
             pool = sortedSub.filter(
               (p) =>
@@ -502,11 +462,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
             );
           }
 
-          // 3️⃣ PLAYTIME EQUITY GUARD FILTER LAYER
           if (pool.length > 0) {
             const bestCandidate = pool[0];
 
-            // ✨ STRICT RULE INTERCEPT: Only sub if the bench player has less or equal time than the field player
             if (
               bestCandidate.currentMatchOnFieldMinutes <
               playerOff.currentMatchOnFieldMinutes
@@ -519,17 +477,14 @@ export const usePlayerStore = create<PlayerStoreState>()(
                 targetZone: activeZone,
               });
             }
-            // If the best bench player has more/equal time, we skip this on-field player to preserve equity!
           }
         }
 
         return recommendations;
       },
 
-      // ➕ ADD THIS NEW ACTION MAPPING INTERACTION UNIT INSIDE YOUR STORE:
       executeSingleSubstitution: (playerOffId: string, playerOnId: string) => {
         set((state) => {
-          // Locate the specific field position details held by the player coming off
           const outgoingPlayer = state.players.find(
             (p) => p.id === playerOffId,
           );
@@ -569,7 +524,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         return true;
       },
 
-      // 2️⃣ ADD THIS: Paid gate wrapper for the UI "Show Next Subs" panel
       requestPaidSubstitutionRecommendation: () => {
         const didDeduct = get().deductToken();
         if (!didDeduct) {
@@ -577,6 +531,25 @@ export const usePlayerStore = create<PlayerStoreState>()(
         }
         const recommendation = get().calculateSubstitutionRecommendations();
         return { success: true, data: recommendation };
+      },
+
+      // ✅ KEEP only this single instance at the bottom of your action block:
+      startLiveMatchClock: () => {
+        set((state) => {
+          const currentId = state.liveMatch.activeMatchId;
+          const assignedId =
+            currentId ||
+            `match-uid-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`;
+
+          return {
+            liveMatch: {
+              ...state.liveMatch,
+              activeMatchId: assignedId,
+              isActive: true,
+              intermissionActive: false,
+            },
+          };
+        });
       },
 
       resetStore: () =>
@@ -593,6 +566,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
             subGroupSizeOverride: null,
           },
           liveMatch: {
+            activeMatchId: null,
             isActive: false,
             elapsedSeconds: 0,
             currentPeriod: 1,
@@ -600,6 +574,62 @@ export const usePlayerStore = create<PlayerStoreState>()(
             intermissionElapsedSeconds: 0,
           },
         }),
+
+      completeMatchAndHandover: async (userId, matchId) => {
+        const currentPlayers = get().players;
+        const currentTeamId = get().currentTeamId;
+
+        const updatedPlayers = currentPlayers.map((player) => {
+          if (player.teamId !== currentTeamId) return player;
+
+          const isAlreadyArchived = player.historicalStats.some(
+            (record) => record.matchId === matchId,
+          );
+          if (isAlreadyArchived) {
+            return player;
+          }
+
+          const newMatchRecord: HistoricalPlayerMatchStats = {
+            matchId: matchId,
+            totalTimeOnField: player.currentMatchOnFieldMinutes,
+            totalTimeAsSub: player.currentMatchAsSubMinutes,
+            positionBreakdown: [...player.currentMatchPositionRecords],
+          };
+
+          return {
+            ...player,
+            currentStatus: "sub" as PlayerMatchStatus,
+            currentMatchOnFieldMinutes: 0,
+            currentMatchAsSubMinutes: 0,
+            currentMatchPositionRecords: [],
+            pitchCoordinates: null,
+            historicalStats: [...player.historicalStats, newMatchRecord],
+          };
+        });
+
+        set(() => ({
+          players: updatedPlayers,
+          liveMatch: {
+            activeMatchId: null,
+            isActive: false,
+            elapsedSeconds: 0,
+            currentPeriod: 1,
+            intermissionActive: false,
+            intermissionElapsedSeconds: 0,
+          },
+        }));
+
+        if (userId && userId.trim().length > 0) {
+          try {
+            await syncMatchToFirebase(userId, matchId, updatedPlayers);
+          } catch (error) {
+            console.error(
+              "Firebase cloud sync failed, fallback to local storage layer:",
+              error,
+            );
+          }
+        }
+      },
     }),
     {
       name: "tactical-roster-storage",
@@ -609,7 +639,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
         currentTeamId: state.currentTeamId,
         players: state.players,
         matchConfig: state.matchConfig,
-        tokens: state.tokens, // ✅ NEW: Persist remaining balances
+        tokens: state.tokens,
         isSubscribed: state.isSubscribed,
       }),
     },

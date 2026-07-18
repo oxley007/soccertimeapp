@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -27,8 +27,27 @@ export function LiveMatchHeader({
   onTogglePlayPause,
 }: LiveMatchHeaderProps) {
   // Scoreboard tracking states
+  // Scoreboard tracking states
   const [homeScore, setHomeScore] = useState(0);
   const [awayScore, setAwayScore] = useState(0);
+
+  // 🚀 Use useCallback so these functions are only instantiated once
+  const handleDecrementHome = useCallback(
+    () => setHomeScore((prev) => Math.max(0, prev - 1)),
+    [],
+  );
+  const handleIncrementHome = useCallback(
+    () => setHomeScore((prev) => prev + 1),
+    [],
+  );
+  const handleDecrementAway = useCallback(
+    () => setAwayScore((prev) => Math.max(0, prev - 1)),
+    [],
+  );
+  const handleIncrementAway = useCallback(
+    () => setAwayScore((prev) => prev + 1),
+    [],
+  );
 
   // Generate three letter team code initials
   const homeInitials = teamName
@@ -36,37 +55,41 @@ export function LiveMatchHeader({
     : "HOM";
   const awayInitials = "AVN"; // Fallback opposition template marker
 
-  const generateSubWindows = (): string[] => {
+  // Inside your component:
+  const generateSubWindows = useMemo<string[]>(() => {
+    // 🚀 Safety Guard: Instantly escape if interval configuration is invalid
+    if (!rotationInterval || rotationInterval <= 0) {
+      return [`0m - ${matchConfig.matchDuration}m`];
+    }
+
     const windows: string[] = [];
     const totalMinutes = matchConfig.matchDuration;
     const halfTimeMinutes = totalMinutes / 2;
-
-    // Feature 4: Compute the strict 5% threshold constraint buffer (2 mins for a 40m game)
+    const windowSize = Math.max(1, Math.round(totalMinutes * 0.05));
     const thresholdMinutes = totalMinutes * 0.05;
 
     let currentMarker = rotationInterval;
 
     while (currentMarker < totalMinutes) {
-      const windowStart = Math.max(0, Math.round(currentMarker - 2));
-      const windowEnd = Math.min(totalMinutes, Math.round(currentMarker + 3));
+      const windowStart = Math.max(0, Math.round(currentMarker));
+      const windowEnd = Math.min(
+        totalMinutes,
+        Math.round(currentMarker + windowSize),
+      );
 
-      // ✅ FIXED: Strictly check the first number (windowStart) only!
-      // Halftime break zone catches any window starting between 18m and 22m
       const touchesHalftimeBreak =
         windowStart >= halfTimeMinutes - thresholdMinutes &&
         windowStart <= halfTimeMinutes + thresholdMinutes;
 
-      // Fulltime zone catches any window starting between 38m and 40m
       const touchesFulltimeBreak =
         windowStart >= totalMinutes - thresholdMinutes &&
         windowStart <= totalMinutes;
 
       if (touchesHalftimeBreak) {
-        windows.push(`Halftime Break`);
+        windows.push(`Sub at HT Break`);
       } else if (touchesFulltimeBreak) {
-        // Completely eliminate late changes right before full-time (skips pushing)
+        // Skip
       } else {
-        // Safe window starting outside the buffer (like 14m) prints normally!
         windows.push(`${windowStart}m - ${windowEnd}m`);
       }
 
@@ -76,12 +99,10 @@ export function LiveMatchHeader({
     const uniqueWindows = windows.filter(
       (item, index) => windows.indexOf(item) === index,
     );
-
-    if (uniqueWindows.length === 0) {
-      uniqueWindows.push(`0m - ${totalMinutes}m`);
-    }
-    return uniqueWindows;
-  };
+    return uniqueWindows.length === 0
+      ? [`0m - ${totalMinutes}m`]
+      : uniqueWindows;
+  }, [matchConfig.matchDuration, rotationInterval]);
 
   const periodLabel = liveMatch.intermissionActive
     ? "HALF-TIME BREAK"
@@ -99,13 +120,13 @@ export function LiveMatchHeader({
             <View style={styles.stepperRow}>
               <TouchableOpacity
                 style={styles.stepperBtn}
-                onPress={() => setHomeScore((prev) => Math.max(0, prev - 1))}
+                onPress={handleDecrementHome}
               >
                 <Text style={styles.stepperIcon}>-</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.stepperBtn}
-                onPress={() => setHomeScore((prev) => prev + 1)}
+                onPress={handleIncrementHome}
               >
                 <Text style={styles.stepperIcon}>+</Text>
               </TouchableOpacity>
@@ -123,13 +144,13 @@ export function LiveMatchHeader({
             <View style={styles.stepperRow}>
               <TouchableOpacity
                 style={styles.stepperBtn}
-                onPress={() => setAwayScore((prev) => Math.max(0, prev - 1))}
+                onPress={handleDecrementAway}
               >
                 <Text style={styles.stepperIcon}>-</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.stepperBtn}
-                onPress={() => setAwayScore((prev) => prev + 1)}
+                onPress={handleIncrementAway}
               >
                 <Text style={styles.stepperIcon}>+</Text>
               </TouchableOpacity>
@@ -208,47 +229,58 @@ export function LiveMatchHeader({
           style={styles.timelineSlider}
           contentContainerStyle={styles.timelineSliderContent}
         >
-          {generateSubWindows().map((windowStr, idx) => {
-            const currentGameMins = liveMatch.elapsedSeconds / 60;
-
-            // ✅ Fixes the parsing crash for non-numeric chips
-            const isBreakBadge = windowStr === "Sub at HT Break";
-            let isCurrentWindow = false;
-
-            if (isBreakBadge) {
-              isCurrentWindow = liveMatch.intermissionActive;
-            } else {
-              const windowTokens = windowStr.replace(/m/g, "").split(" - ");
-              const startLimit = parseInt(windowTokens[0], 10);
-              isCurrentWindow =
-                currentGameMins >= startLimit &&
-                currentGameMins <= startLimit + 5;
-            }
-
-            return (
-              <View
-                key={idx}
-                style={[
-                  styles.windowChip,
-                  isCurrentWindow && styles.windowChipActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.windowChipText,
-                    isCurrentWindow && styles.windowChipTextActive,
-                  ]}
-                >
-                  {windowStr}
-                </Text>
-              </View>
-            );
-          })}
+          {generateSubWindows.map((windowStr) => (
+            <SubWindowChip
+              key={windowStr} // 🚀 Stable ID instead of idx
+              windowStr={windowStr}
+              currentGameMins={liveMatch.elapsedSeconds / 60}
+              intermissionActive={liveMatch.intermissionActive}
+            />
+          ))}
         </ScrollView>
       </View>
     </View>
   );
 }
+
+interface SubWindowChipProps {
+  windowStr: string;
+  currentGameMins: number;
+  intermissionActive: boolean;
+}
+
+// Note: Changed React.memo to memo to match the direct import
+const SubWindowChip = memo(
+  ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
+    const isBreakBadge = windowStr === "Sub at HT Break";
+    let isCurrentWindow = false;
+
+    if (isBreakBadge) {
+      isCurrentWindow = intermissionActive;
+    } else {
+      const windowTokens = windowStr.replace(/m/g, "").split(" - ");
+      const startLimit = parseInt(windowTokens[0], 10);
+      const endLimit = parseInt(windowTokens[1], 10);
+      isCurrentWindow =
+        currentGameMins >= startLimit && currentGameMins <= endLimit;
+    }
+
+    return (
+      <View
+        style={[styles.windowChip, isCurrentWindow && styles.windowChipActive]}
+      >
+        <Text
+          style={[
+            styles.windowChipText,
+            isCurrentWindow && styles.windowChipTextActive,
+          ]}
+        >
+          {windowStr}
+        </Text>
+      </View>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   headerSection: {
