@@ -1,0 +1,1 @@
+Mathematical Coordinate Drop Engine [COMPLETED]: High-performance layout math converts absolute gesture drops into matrix coordinates (row and colIndex). It avoids relative scrolling drift bugs, contains built-in displacement rules, and functions smoothly inside outer scroll layers.

@@ -1,0 +1,1 @@
+Halftime Rule [COMPLETED]: If a sub window's starting minute falls within the 5% threshold before or after halftime (e.g. 18m to 22m in a 40m match), the live alert is suppressed, and the timeline badge aggregates cleanly under a single Halftime Break chip.

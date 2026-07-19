@@ -1,0 +1,1 @@
+Pay-Per-Click Deduction [COMPLETED]: Deducts exactly 1 token upon triggering premium actions—specifically when expanding "Suggest Next Rotation Block" or tapping the dedicated "Recalculate & Refresh Suggestions" footer button.
