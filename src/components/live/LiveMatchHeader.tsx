@@ -9,6 +9,45 @@ import {
 import { LiveMatchState, MatchConfig } from "../../types/player";
 import { formatSecondsToMinutes } from "../../utils/timeFormatter";
 
+interface SubWindowChipProps {
+  windowStr: string;
+  currentGameMins: number;
+  intermissionActive: boolean;
+}
+
+// 💡 Optimization 1: Move child component declaration above the parent caller for strict top-down safety
+const SubWindowChip = memo(
+  ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
+    const isBreakBadge = windowStr === "Sub at HT Break";
+    let isCurrentWindow = false;
+
+    if (isBreakBadge) {
+      isCurrentWindow = intermissionActive;
+    } else {
+      const windowTokens = windowStr.replace(/m/g, "").split(" - ");
+      const startLimit = parseInt(windowTokens[0], 10);
+      const endLimit = parseInt(windowTokens[1], 10);
+      isCurrentWindow =
+        currentGameMins >= startLimit && currentGameMins <= endLimit;
+    }
+
+    return (
+      <View
+        style={[styles.windowChip, isCurrentWindow && styles.windowChipActive]}
+      >
+        <Text
+          style={[
+            styles.windowChipText,
+            isCurrentWindow && styles.windowChipTextActive,
+          ]}
+        >
+          {windowStr}
+        </Text>
+      </View>
+    );
+  },
+);
+
 interface LiveMatchHeaderProps {
   teamName: string;
   matchConfig: MatchConfig;
@@ -26,12 +65,9 @@ export function LiveMatchHeader({
   rotationInterval,
   onTogglePlayPause,
 }: LiveMatchHeaderProps) {
-  // Scoreboard tracking states
-  // Scoreboard tracking states
   const [homeScore, setHomeScore] = useState(0);
   const [awayScore, setAwayScore] = useState(0);
 
-  // 🚀 Use useCallback so these functions are only instantiated once
   const handleDecrementHome = useCallback(
     () => setHomeScore((prev) => Math.max(0, prev - 1)),
     [],
@@ -49,15 +85,13 @@ export function LiveMatchHeader({
     [],
   );
 
-  // Generate three letter team code initials
-  const homeInitials = teamName
-    ? teamName.substring(0, 3).toUpperCase()
-    : "HOM";
-  const awayInitials = "AVN"; // Fallback opposition template marker
+  const homeInitials = useMemo(() => {
+    return teamName ? teamName.substring(0, 3).toUpperCase() : "HOM";
+  }, [teamName]);
 
-  // Inside your component:
+  const awayInitials = "AVN";
+
   const generateSubWindows = useMemo<string[]>(() => {
-    // 🚀 Safety Guard: Instantly escape if interval configuration is invalid
     if (!rotationInterval || rotationInterval <= 0) {
       return [`0m - ${matchConfig.matchDuration}m`];
     }
@@ -87,9 +121,7 @@ export function LiveMatchHeader({
 
       if (touchesHalftimeBreak) {
         windows.push(`Sub at HT Break`);
-      } else if (touchesFulltimeBreak) {
-        // Skip
-      } else {
+      } else if (!touchesFulltimeBreak) {
         windows.push(`${windowStart}m - ${windowEnd}m`);
       }
 
@@ -115,7 +147,6 @@ export function LiveMatchHeader({
       <View style={styles.scoreboardRow}>
         {/* Scoreboard Widget Box */}
         <View style={styles.scoreContainer}>
-          {/* Home Squad Controllers */}
           <View style={styles.teamScoreColumn}>
             <View style={styles.stepperRow}>
               <TouchableOpacity
@@ -139,7 +170,6 @@ export function LiveMatchHeader({
 
           <Text style={styles.vsLabel}>v</Text>
 
-          {/* Away Squad Controllers */}
           <View style={styles.teamScoreColumn}>
             <View style={styles.stepperRow}>
               <TouchableOpacity
@@ -183,7 +213,6 @@ export function LiveMatchHeader({
             </View>
           </View>
 
-          {/* High-visibility solid tactical button layout */}
           <View
             style={[
               styles.prominentPlayButton,
@@ -231,7 +260,7 @@ export function LiveMatchHeader({
         >
           {generateSubWindows.map((windowStr) => (
             <SubWindowChip
-              key={windowStr} // 🚀 Stable ID instead of idx
+              key={windowStr}
               windowStr={windowStr}
               currentGameMins={liveMatch.elapsedSeconds / 60}
               intermissionActive={liveMatch.intermissionActive}
@@ -242,45 +271,6 @@ export function LiveMatchHeader({
     </View>
   );
 }
-
-interface SubWindowChipProps {
-  windowStr: string;
-  currentGameMins: number;
-  intermissionActive: boolean;
-}
-
-// Note: Changed React.memo to memo to match the direct import
-const SubWindowChip = memo(
-  ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
-    const isBreakBadge = windowStr === "Sub at HT Break";
-    let isCurrentWindow = false;
-
-    if (isBreakBadge) {
-      isCurrentWindow = intermissionActive;
-    } else {
-      const windowTokens = windowStr.replace(/m/g, "").split(" - ");
-      const startLimit = parseInt(windowTokens[0], 10);
-      const endLimit = parseInt(windowTokens[1], 10);
-      isCurrentWindow =
-        currentGameMins >= startLimit && currentGameMins <= endLimit;
-    }
-
-    return (
-      <View
-        style={[styles.windowChip, isCurrentWindow && styles.windowChipActive]}
-      >
-        <Text
-          style={[
-            styles.windowChipText,
-            isCurrentWindow && styles.windowChipTextActive,
-          ]}
-        >
-          {windowStr}
-        </Text>
-      </View>
-    );
-  },
-);
 
 const styles = StyleSheet.create({
   headerSection: {

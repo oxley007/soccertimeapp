@@ -21,7 +21,7 @@ export default function RosterSetupScreen() {
   const [showSettings, setShowSettings] = useState(false);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
 
-  // Zustand Store Selectors
+  // 💡 Optimization 1: Use specific selector matrices to prevent unneeded screen re-renders
   const teams = usePlayerStore((state) => state.teams);
   const currentTeamId = usePlayerStore((state) => state.currentTeamId);
   const allPlayers = usePlayerStore((state) => state.players);
@@ -36,8 +36,6 @@ export default function RosterSetupScreen() {
   const deletePlayer = usePlayerStore((state) => state.deletePlayer);
   const updateMatchConfig = usePlayerStore((state) => state.updateMatchConfig);
   const resetStore = usePlayerStore((state) => state.resetStore);
-
-  // ✨ NEW: Selector mapping for player match check-ins
   const togglePlayerAttendance = usePlayerStore(
     (state) => state.togglePlayerAttendance,
   );
@@ -46,6 +44,7 @@ export default function RosterSetupScreen() {
     () => allPlayers.filter((p) => p.teamId === currentTeamId),
     [allPlayers, currentTeamId],
   );
+
   const activeTeamName = useMemo(
     () => teams.find((t) => t.id === currentTeamId)?.name || "",
     [teams, currentTeamId],
@@ -145,7 +144,6 @@ export default function RosterSetupScreen() {
             data={currentTeamPlayers}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContainer}
-            // ✨ Conditional rendering based on list length
             ListHeaderComponent={
               currentTeamPlayers && currentTeamPlayers.length > 0 ? (
                 <View style={{ marginBottom: 12 }}>
