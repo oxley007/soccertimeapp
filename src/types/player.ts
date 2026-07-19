@@ -33,6 +33,7 @@ export interface Player {
   primaryPosition: FootballPosition | null;
   secondaryPositions: FootballPosition[];
   createdAt: number;
+  isAttending: boolean;
   // --- New Live Match Properties (Equipped with clean structural defaults) ---
   currentStatus: PlayerMatchStatus;
   currentMatchOnFieldMinutes: number;
@@ -46,6 +47,7 @@ export type CreatePlayerPayload = Omit<
   Player,
   | "id"
   | "createdAt"
+  | "isAttending"
   | "currentStatus"
   | "currentMatchOnFieldMinutes"
   | "currentMatchAsSubMinutes"
@@ -62,6 +64,7 @@ export interface MatchConfig {
 }
 
 export interface LiveMatchState {
+  activeMatchId: string | null;
   isActive: boolean;
   elapsedSeconds: number;
   currentPeriod: number; // 1st half = 1, 2nd half = 2
@@ -71,7 +74,9 @@ export interface LiveMatchState {
 
 export interface SubstitutionRecommendation {
   playerOffId: string;
+  playerOffMinutes: number;
   playerOnId: string;
+  playerOnMinutes: number;
   targetZone: FootballPosition;
   message?: string;
 }
@@ -90,8 +95,9 @@ export interface PlayerStoreState {
   addPlayer: (payload: CreatePlayerPayload) => void;
   updatePlayer: (id: string, payload: UpdatePlayerPayload) => void;
   deletePlayer: (id: string) => void;
-  syncToFirebase: (userId: string, matchId: string) => Promise<void>;
   resetStore: () => void;
+
+  togglePlayerAttendance: (playerId: string) => void;
 
   // Match Configurations
   matchConfig: MatchConfig;
@@ -119,4 +125,21 @@ export interface PlayerStoreState {
   ) => void;
   executeAutoLineup: () => { success: boolean; tokenDeducted: boolean };
   calculateSubstitutionRecommendations: () => SubstitutionRecommendation[];
+  requestPaidSubstitutionRecommendation: () => {
+    success: boolean;
+    data: SubstitutionRecommendation[] | null;
+  };
+  executeSingleSubstitution: (
+    playerOffId: string,
+    playerOnId: string,
+  ) => boolean;
+
+  // MONETISATION AND TOKEN WALLET STATES & ACTIONS
+  tokens: number;
+  isSubscribed: boolean;
+  deductToken: () => boolean;
+  purchaseTokens: (amount: number) => void;
+  toggleSubscription: (active: boolean) => void;
+
+  completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
 }

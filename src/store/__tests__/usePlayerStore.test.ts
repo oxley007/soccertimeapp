@@ -1,3 +1,4 @@
+import { syncMatchToFirebase } from "../../services/firebaseServices"; // Adjust path if needed
 import { CreatePlayerPayload } from "../../types/player";
 import { usePlayerStore } from "../usePlayerStore";
 
@@ -94,8 +95,12 @@ describe("NextSub Roster Store (TDD Cycles)", () => {
 
     mockCommit.mockResolvedValueOnce(true);
 
+    // Extract the current player snapshot array from the live store memory context
+    const activePlayersList = usePlayerStore.getState().players;
+
+    // Directly assert that your standalone service resolves cleanly without exceptions
     await expect(
-      usePlayerStore.getState().syncToFirebase("test_user_id", "test_match_id"),
+      syncMatchToFirebase("test_user_id", "test_match_id", activePlayersList),
     ).resolves.not.toThrow();
 
     expect(mockBatch).toHaveBeenCalled();

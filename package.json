@@ -4,10 +4,17 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
+    "@amplitude/analytics-react-native": "^1.6.4",
     "@expo/ui": "~56.0.18",
+    "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-firebase/app": "^25.1.0",
+    "@react-native-firebase/auth": "^25.1.0",
+    "@react-native-firebase/firestore": "^25.1.0",
     "expo": "~56.0.12",
+    "expo-build-properties": "~56.0.23",
     "expo-constants": "~56.0.18",
+    "expo-dev-client": "~56.0.23",
     "expo-device": "~56.0.4",
     "expo-font": "~56.0.7",
     "expo-glass-effect": "~56.0.4",
@@ -44,8 +51,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "ts:check": "tsc",
     "test": "jest",
@@ -54,10 +61,12 @@
   "jest": {
     "preset": "jest-expo",
     "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg)"
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|firebase|@firebase)"
     ],
     "moduleNameMapper": {
-      "^firebase/firestore$": "<rootDir>/src/__mocks__/firebaseFirestoreMock.ts"
+      "^firebase/firestore$": "<rootDir>/src/__mocks__/firebaseFirestoreMock.ts",
+      "\\.\\./services/firebase$": "<rootDir>/src/__mocks__/firebaseFirestoreMock.ts",
+      "\\.\\./\\.\\./services/firebase$": "<rootDir>/src/__mocks__/firebaseFirestoreMock.ts"
     },
     "setupFilesAfterEnv": [
       "@testing-library/jest-native/extend-expect",

@@ -1,109 +1,64 @@
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { FootballPosition } from "../types/player";
 
+// Modular Sub-Component Feature Workspace Injections
+import { MatchMetricsCard } from "../components/match/MatchMetricsCard";
+import { MatchSettingsModal } from "../components/match/MatchSettingsModal";
+import { PlayerCardItem } from "../components/roster/PlayerCardItem";
+import { PlayerFormPanel } from "../components/roster/PlayerFormPanel";
+import { TeamWorkspacePanel } from "../components/team/TeamWorkspacePanel";
+
 export default function RosterScreen() {
-  // Local Form State - Teams
-  const [newTeamName, setNewTeamName] = useState("");
-  const [isEditingTeam, setIsEditingTeam] = useState(false);
-  const [editTeamName, setEditTeamName] = useState("");
-  // Local UI State - Info Toggle Indicator
-  const [showPlaytimeInfo, setShowPlaytimeInfo] = useState(false);
-  const [showSubBlockInfo, setShowSubBlockInfo] = useState(false);
-
-  // Local Form State - Players
-  const [playerName, setPlayerName] = useState("");
-  const [jersey, setJersey] = useState("");
-  const [selectedPositions, setSelectedPositions] = useState<
-    FootballPosition[]
-  >([]);
-  const [preferredRole, setPreferredRole] = useState<FootballPosition | null>(
-    null,
-  );
-
-  // Local UI State - Match Settings Visibility & Inputs
+  // Local Orchestrator UI Toggle Hooks
   const [showSettings, setShowSettings] = useState(false);
-  const [localDuration, setLocalDuration] = useState("40");
-  const [localFieldPositions, setLocalFieldPositions] = useState("7");
-
-  // Local UI State - Player Editing Tracking Hook
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
 
-  // Bind our Zustand Store hooks
+  // Bind Core Zustand Store Selectors
   const teams = usePlayerStore((state) => state.teams);
   const currentTeamId = usePlayerStore((state) => state.currentTeamId);
+  const allPlayers = usePlayerStore((state) => state.players);
+  const matchConfig = usePlayerStore((state) => state.matchConfig);
+
+  // Bind Store Mutation Triggers
   const addTeam = usePlayerStore((state) => state.addTeam);
   const updateTeam = usePlayerStore((state) => state.updateTeam);
   const deleteTeam = usePlayerStore((state) => state.deleteTeam);
   const setCurrentTeam = usePlayerStore((state) => state.setCurrentTeam);
-
-  const allPlayers = usePlayerStore((state) => state.players);
   const addPlayer = usePlayerStore((state) => state.addPlayer);
   const updatePlayer = usePlayerStore((state) => state.updatePlayer);
   const deletePlayer = usePlayerStore((state) => state.deletePlayer);
-  const matchConfig = usePlayerStore((state) => state.matchConfig);
   const updateMatchConfig = usePlayerStore((state) => state.updateMatchConfig);
   const resetStore = usePlayerStore((state) => state.resetStore);
 
-  // Dynamic Selectors strictly isolated to active team
+  // Dynamic Algorithmic Metric Calculators
   const targetPlaytime = usePlayerStore((state) =>
     state.calculateTargetPlaytime(),
   );
   const optimalSubGroup = usePlayerStore((state) =>
     state.suggestedSubGroupSize(),
   );
+  const rotationInterval = usePlayerStore((state) =>
+    state.calculateRotationInterval(),
+  );
 
-  // Sync local input fields if store state resets or changes externally
-  useEffect(() => {
-    setLocalDuration(matchConfig.matchDuration.toString());
-    setLocalFieldPositions(matchConfig.totalFieldPositions.toString());
-  }, [matchConfig]);
-
-  // Auto-adjust preferred role if position constraints shift
-  useEffect(() => {
-    if (selectedPositions.length < 2) {
-      setPreferredRole(null);
-    } else if (preferredRole && !selectedPositions.includes(preferredRole)) {
-      setPreferredRole(null);
-    }
-  }, [selectedPositions]);
-
+  // Isolate active team roster mutations
   const currentTeamPlayers = allPlayers.filter(
     (p) => p.teamId === currentTeamId,
   );
+  const activeTeamName = teams.find((t) => t.id === currentTeamId)?.name || "";
 
-  const handleCreateOrUpdateTeam = () => {
-    if (isEditingTeam && currentTeamId) {
-      if (!editTeamName.trim()) return;
-      updateTeam(currentTeamId, editTeamName.trim());
-      setIsEditingTeam(false);
-    } else {
-      if (!newTeamName.trim()) return;
-      addTeam(newTeamName.trim());
-      setNewTeamName("");
-    }
-  };
-
-  const handleStartEditTeam = () => {
-    const activeTeam = teams.find((t) => t.id === currentTeamId);
-    if (!activeTeam) return;
-    setEditTeamName(activeTeam.name);
-    setIsEditingTeam(true);
-  };
-
+  // Handlers - Multi-Team Lifecycle Destructions
   const handleDeleteTeamConfirm = () => {
     if (!currentTeamId) return;
     const activeTeam = teams.find((t) => t.id === currentTeamId);
@@ -117,8 +72,7 @@ export default function RosterScreen() {
           text: "Delete Everything",
           style: "destructive",
           onPress: () => {
-            handleCancelEdit();
-            setIsEditingTeam(false);
+            setEditingPlayerId(null);
             deleteTeam(currentTeamId);
           },
         },
@@ -126,96 +80,38 @@ export default function RosterScreen() {
     );
   };
 
-  const handleTogglePosition = (pos: FootballPosition) => {
-    if (selectedPositions.includes(pos)) {
-      setSelectedPositions(selectedPositions.filter((p) => p !== pos));
-    } else {
-      setSelectedPositions([...selectedPositions, pos]);
-    }
-  };
-
-  const handleApplySettings = () => {
-    const duration = parseInt(localDuration) || 40;
-    const positions = parseInt(localFieldPositions) || 7;
-
+  // Handlers - Tactical Match Settings Configuration Transforms
+  const handleApplySettings = (duration: number, fieldPositions: number) => {
     updateMatchConfig({
       matchDuration: duration,
-      totalFieldPositions: positions,
+      totalFieldPositions: fieldPositions,
     });
     setShowSettings(false);
   };
 
-  const handleSelectPlayerForEdit = (playerId: string) => {
-    const targetPlayer = allPlayers.find((p) => p.id === playerId);
-    if (!targetPlayer) return;
-
-    setEditingPlayerId(playerId);
-    setPlayerName(targetPlayer.name);
-    setJersey(targetPlayer.jerseyNumber);
-
-    const combinedPositions: FootballPosition[] = [];
-    if (targetPlayer.primaryPosition)
-      combinedPositions.push(targetPlayer.primaryPosition);
-    targetPlayer.secondaryPositions.forEach((p) => combinedPositions.push(p));
-
-    setSelectedPositions(combinedPositions);
-    setPreferredRole(targetPlayer.primaryPosition);
+  const handleUpdateSubGroupSizeOverride = (size: number | null) => {
+    updateMatchConfig({ subGroupSizeOverride: size });
   };
 
-  const handleCancelEdit = () => {
-    setEditingPlayerId(null);
-    setPlayerName("");
-    setJersey("");
-    setSelectedPositions([]);
-    setPreferredRole(null);
-  };
-
-  const handleSaveOrUpdatePlayer = () => {
-    if (!playerName.trim() || !currentTeamId || selectedPositions.length === 0)
-      return;
-
-    let finalJerseyValue = jersey.trim();
-    if (!finalJerseyValue) {
-      const nameParts = playerName.trim().split(/\s+/);
-      const initials = nameParts
-        .map((part) => part.charAt(0))
-        .join("")
-        .toUpperCase();
-
-      finalJerseyValue =
-        initials.length > 0
-          ? initials.substring(0, 3)
-          : playerName.trim().substring(0, 2).toUpperCase();
-    }
-
-    const secondary = selectedPositions.filter((p) => p !== preferredRole);
+  // Handlers - Roster Database Mutators
+  const handleSaveOrUpdatePlayer = (playerData: {
+    name: string;
+    jerseyNumber: string;
+    primaryPosition: FootballPosition | null;
+    secondaryPositions: FootballPosition[];
+  }) => {
+    if (!currentTeamId) return;
 
     if (editingPlayerId) {
-      updatePlayer(editingPlayerId, {
-        name: playerName.trim(),
-        jerseyNumber: finalJerseyValue,
-        primaryPosition: preferredRole,
-        secondaryPositions: secondary,
-      });
+      updatePlayer(editingPlayerId, playerData);
     } else {
       addPlayer({
         teamId: currentTeamId,
-        name: playerName.trim(),
-        jerseyNumber: finalJerseyValue,
-        primaryPosition: preferredRole,
-        secondaryPositions: secondary,
+        ...playerData,
       });
     }
-
-    handleCancelEdit();
+    setEditingPlayerId(null);
   };
-
-  const positionsList: FootballPosition[] = [
-    "Goalie",
-    "Defender",
-    "Midfielder",
-    "Forward",
-  ];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -223,146 +119,19 @@ export default function RosterScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.container}
       >
-        {/* PANEL 1: Team Selection, Modification & Creation Tracker */}
-        <View style={styles.teamPanel}>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 8,
-            }}
-          >
-            <Text style={styles.sectionHeading}>Active Squad Workspace</Text>
-            <TouchableOpacity onPress={() => resetStore()}>
-              <Text
-                style={{ color: "#EF4444", fontSize: 11, fontWeight: "600" }}
-              >
-                Wipe All
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Quick Switch Row with Inline CRUD Modifiers */}
-          {teams.length > 0 && (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginBottom: 12,
-                marginTop: 4,
-              }}
-            >
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.teamSlider}
-              >
-                {teams.map((t) => (
-                  <TouchableOpacity
-                    key={t.id}
-                    style={[
-                      styles.teamChip,
-                      currentTeamId === t.id && styles.teamChipActive,
-                    ]}
-                    onPress={() => {
-                      handleCancelEdit();
-                      setIsEditingTeam(false);
-                      setCurrentTeam(t.id);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.teamChipText,
-                        currentTeamId === t.id && styles.teamChipTextActive,
-                      ]}
-                    >
-                      {t.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Inline Action Controls for Active Selection */}
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 6,
-                  paddingLeft: 8,
-                  borderLeftWidth: 1,
-                  borderColor: "#334155",
-                }}
-              >
-                <TouchableOpacity
-                  style={{
-                    backgroundColor: "#334155",
-                    padding: 6,
-                    borderRadius: 6,
-                  }}
-                  onPress={handleStartEditTeam}
-                >
-                  <Text style={{ fontSize: 12 }}>✏️</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{
-                    backgroundColor: "#7F1D1D",
-                    padding: 6,
-                    borderRadius: 6,
-                  }}
-                  onPress={handleDeleteTeamConfirm}
-                >
-                  <Text style={{ fontSize: 12 }}>🗑️</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* Dynamic Input: Toggle Mode between Create and Rename */}
-          <View style={styles.inputRow}>
-            <TextInput
-              style={[
-                styles.input,
-                { flex: 3 },
-                isEditingTeam && { borderColor: "#EAB308" },
-              ]}
-              placeholder={
-                isEditingTeam
-                  ? "Rename selected squad..."
-                  : "New team name (e.g., U10 Rockets)"
-              }
-              value={isEditingTeam ? editTeamName : newTeamName}
-              onChangeText={isEditingTeam ? setEditTeamName : setNewTeamName}
-              placeholderTextColor="#888"
-            />
-            {isEditingTeam && (
-              <TouchableOpacity
-                style={[
-                  styles.teamInlineBtn,
-                  { backgroundColor: "#475569", marginRight: 4 },
-                ]}
-                onPress={() => setIsEditingTeam(false)}
-              >
-                <Text style={styles.submitBtnText}>X</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={[
-                styles.teamInlineBtn,
-                isEditingTeam && { backgroundColor: "#EAB308" },
-              ]}
-              onPress={handleCreateOrUpdateTeam}
-            >
-              <Text
-                style={[
-                  styles.submitBtnText,
-                  isEditingTeam && { color: "#0F172A" },
-                ]}
-              >
-                {isEditingTeam ? "Save" : "+ Team"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        {/* PANEL 1 & 2: Modular Team Profile Workspace Controller */}
+        <TeamWorkspacePanel
+          teams={teams}
+          currentTeamId={currentTeamId}
+          onSelectTeam={(id) => {
+            setEditingPlayerId(null);
+            setCurrentTeam(id);
+          }}
+          onAddTeam={addTeam}
+          onUpdateTeam={updateTeam}
+          onDeleteTeamConfirm={handleDeleteTeamConfirm}
+          onResetStore={resetStore}
+        />
 
         {currentTeamId === null ? (
           <View style={styles.onboardingContainer}>
@@ -372,737 +141,74 @@ export default function RosterScreen() {
             </Text>
           </View>
         ) : (
-          <>
-            {/* PANEL 3: Unified Scrollable Core Workspace */}
-            <FlatList
-              data={currentTeamPlayers}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.listContainer}
-              // STICKY HEADER SECTION: Pushes your metrics dashboard into the scroll layer safely
-              ListHeaderComponent={
-                <View style={{ marginBottom: 12 }}>
-                  <View style={styles.dashboardCard}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: 12,
-                      }}
-                    >
-                      <Text style={styles.dashboardTitle}>
-                        {teams.find((t) => t.id === currentTeamId)?.name} —{" "}
-                        {matchConfig.totalFieldPositions}v
-                        {matchConfig.totalFieldPositions} (
-                        {matchConfig.matchDuration}m)
-                      </Text>
-                      <TouchableOpacity
-                        style={{ padding: 4 }}
-                        onPress={() => setShowSettings(!showSettings)}
-                      >
-                        <Text
-                          style={{
-                            color: "#38BDF8",
-                            fontSize: 12,
-                            fontWeight: "600",
-                          }}
-                        >
-                          {showSettings ? "Close Setting" : "⚙️ Edit Setting"}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    {showSettings ? (
-                      <View style={styles.settingsDropdown}>
-                        <Text style={styles.formLabel}>
-                          Configure Match Parameters:
-                        </Text>
-                        <View style={styles.inputRow}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.formSubLabel}>
-                              Total Game Time (mins)
-                            </Text>
-                            <TextInput
-                              style={styles.input}
-                              value={localDuration}
-                              onChangeText={setLocalDuration}
-                              keyboardType="number-pad"
-                            />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.formSubLabel}>
-                              Format (e.g., 5, 7, 9, 11)
-                            </Text>
-                            <TextInput
-                              style={styles.input}
-                              value={localFieldPositions}
-                              onChangeText={setLocalFieldPositions}
-                              keyboardType="number-pad"
-                            />
-                          </View>
-                        </View>
-
-                        {/* Sub Block Sizing Strategy Custom Selector Matrix */}
-                        <Text style={[styles.formLabel, { marginTop: 10 }]}>
-                          Sub Block Rotation Strategy:
-                        </Text>
-                        <Text style={styles.formSubLabel}>
-                          How many players do you want to sub off at the same
-                          time?
-                        </Text>
-
-                        {(() => {
-                          // Local inline helper to preview the dynamic minute intervals for each button choice
-                          const getPreviewInterval = (
-                            forcedSize: number | null,
-                          ) => {
-                            const currentPlayersCount =
-                              currentTeamPlayers.length;
-                            const { totalFieldPositions, includeGoalie } =
-                              matchConfig;
-
-                            const activeFieldSpots = includeGoalie
-                              ? totalFieldPositions
-                              : Math.max(1, totalFieldPositions - 1);
-                            const activeSquadPool = includeGoalie
-                              ? currentPlayersCount
-                              : Math.max(1, currentPlayersCount - 1);
-
-                            if (activeSquadPool <= activeFieldSpots)
-                              return matchConfig.matchDuration;
-
-                            // If calculating for Auto mode, grab our store's smart default baseline
-                            let finalSize = forcedSize;
-                            if (finalSize === null) {
-                              const benchSize =
-                                activeSquadPool - activeFieldSpots;
-                              finalSize =
-                                benchSize <= 1 ? 1 : benchSize >= 6 ? 3 : 2;
-                            }
-
-                            return (
-                              (matchConfig.matchDuration / activeSquadPool) *
-                              finalSize
-                            );
-                          };
-
-                          return (
-                            <View
-                              style={[
-                                styles.positionSelectorRow,
-                                { flexWrap: "wrap", gap: 6 },
-                              ]}
-                            >
-                              <TouchableOpacity
-                                style={[
-                                  styles.posChip,
-                                  matchConfig.subGroupSizeOverride === null &&
-                                    styles.positionsPlayedActive,
-                                  { height: "auto", paddingVertical: 8 },
-                                ]}
-                                onPress={() =>
-                                  updateMatchConfig({
-                                    subGroupSizeOverride: null,
-                                  })
-                                }
-                              >
-                                <Text
-                                  style={[
-                                    styles.posChipText,
-                                    matchConfig.subGroupSizeOverride === null &&
-                                      styles.posChipTextActive,
-                                  ]}
-                                >
-                                  Auto
-                                </Text>
-                                <Text
-                                  style={{
-                                    color:
-                                      matchConfig.subGroupSizeOverride === null
-                                        ? "#F8FAFC"
-                                        : "#64748B",
-                                    fontSize: 8,
-                                    marginTop: 2,
-                                    fontWeight: "500",
-                                  }}
-                                >
-                                  (every {getPreviewInterval(null).toFixed(0)}m)
-                                </Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={[
-                                  styles.posChip,
-                                  matchConfig.subGroupSizeOverride === 1 &&
-                                    styles.positionsPlayedActive,
-                                  { height: "auto", paddingVertical: 8 },
-                                ]}
-                                onPress={() =>
-                                  updateMatchConfig({ subGroupSizeOverride: 1 })
-                                }
-                              >
-                                <Text
-                                  style={[
-                                    styles.posChipText,
-                                    matchConfig.subGroupSizeOverride === 1 &&
-                                      styles.posChipTextActive,
-                                  ]}
-                                >
-                                  1 Sub
-                                </Text>
-                                <Text
-                                  style={{
-                                    color:
-                                      matchConfig.subGroupSizeOverride === 1
-                                        ? "#F8FAFC"
-                                        : "#64748B",
-                                    fontSize: 8,
-                                    marginTop: 2,
-                                    fontWeight: "500",
-                                  }}
-                                >
-                                  (every {getPreviewInterval(1).toFixed(0)}m)
-                                </Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={[
-                                  styles.posChip,
-                                  matchConfig.subGroupSizeOverride === 2 &&
-                                    styles.positionsPlayedActive,
-                                  { height: "auto", paddingVertical: 8 },
-                                ]}
-                                onPress={() =>
-                                  updateMatchConfig({ subGroupSizeOverride: 2 })
-                                }
-                              >
-                                <Text
-                                  style={[
-                                    styles.posChipText,
-                                    matchConfig.subGroupSizeOverride === 2 &&
-                                      styles.posChipTextActive,
-                                  ]}
-                                >
-                                  Pairs (2)
-                                </Text>
-                                <Text
-                                  style={{
-                                    color:
-                                      matchConfig.subGroupSizeOverride === 2
-                                        ? "#F8FAFC"
-                                        : "#64748B",
-                                    fontSize: 8,
-                                    marginTop: 2,
-                                    fontWeight: "500",
-                                  }}
-                                >
-                                  (every {getPreviewInterval(2).toFixed(0)}m)
-                                </Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={[
-                                  styles.posChip,
-                                  matchConfig.subGroupSizeOverride === 3 &&
-                                    styles.positionsPlayedActive,
-                                  { height: "auto", paddingVertical: 8 },
-                                ]}
-                                onPress={() =>
-                                  updateMatchConfig({ subGroupSizeOverride: 3 })
-                                }
-                              >
-                                <Text
-                                  style={[
-                                    styles.posChipText,
-                                    matchConfig.subGroupSizeOverride === 3 &&
-                                      styles.posChipTextActive,
-                                  ]}
-                                >
-                                  Trios (3)
-                                </Text>
-                                <Text
-                                  style={{
-                                    color:
-                                      matchConfig.subGroupSizeOverride === 3
-                                        ? "#F8FAFC"
-                                        : "#64748B",
-                                    fontSize: 8,
-                                    marginTop: 2,
-                                    fontWeight: "500",
-                                  }}
-                                >
-                                  (every {getPreviewInterval(3).toFixed(0)}m)
-                                </Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={[
-                                  styles.posChip,
-                                  matchConfig.subGroupSizeOverride === 4 &&
-                                    styles.positionsPlayedActive,
-                                  { height: "auto", paddingVertical: 8 },
-                                ]}
-                                onPress={() =>
-                                  updateMatchConfig({ subGroupSizeOverride: 4 })
-                                }
-                              >
-                                <Text
-                                  style={[
-                                    styles.posChipText,
-                                    matchConfig.subGroupSizeOverride === 4 &&
-                                      styles.posChipTextActive,
-                                  ]}
-                                >
-                                  Quads (4)
-                                </Text>
-                                <Text
-                                  style={{
-                                    color:
-                                      matchConfig.subGroupSizeOverride === 4
-                                        ? "#F8FAFC"
-                                        : "#64748B",
-                                    fontSize: 8,
-                                    marginTop: 2,
-                                    fontWeight: "500",
-                                  }}
-                                >
-                                  (every {getPreviewInterval(4).toFixed(0)}m)
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          );
-                        })()}
-
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            marginTop: 14,
-                          }}
-                        >
-                          <TouchableOpacity
-                            onPress={() => setShowSettings(false)}
-                          >
-                            <Text
-                              style={{
-                                color: "#EF4444",
-                                fontSize: 12,
-                                fontWeight: "600",
-                              }}
-                            >
-                              Cancel
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.applyBtn, { marginTop: 0 }]}
-                            onPress={handleApplySettings}
-                          >
-                            <Text style={styles.submitBtnText}>
-                              Save Parameters
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ) : (
-                      <View style={{ width: "100%" }}>
-                        {/* Metrics Data Grid Row */}
-                        <View style={styles.row}>
-                          <View style={styles.metricBox}>
-                            <Text style={styles.metricValue}>
-                              {currentTeamPlayers.length}
-                            </Text>
-                            <Text style={styles.metricLabel}>Roster Count</Text>
-                          </View>
-
-                          {/* Central Metric Column: Playtime tracker with toggleable info tip icon */}
-                          <View style={styles.metricBox}>
-                            <Text style={styles.metricValue}>
-                              {targetPlaytime.toFixed(1)}m
-                            </Text>
-
-                            <TouchableOpacity
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 4,
-                                paddingVertical: 2,
-                              }}
-                              onPress={() =>
-                                setShowPlaytimeInfo(!showPlaytimeInfo)
-                              }
-                              activeOpacity={0.7}
-                            >
-                              <Text style={styles.metricLabel}>
-                                Game Min/Player
-                              </Text>
-                              <View style={styles.infoIconCircle}>
-                                <Text style={styles.infoIconText}>i</Text>
-                              </View>
-                            </TouchableOpacity>
-
-                            {/* Conditional Tooltip Explanation Panel: Displays in simple language when icon triggers */}
-                            {showPlaytimeInfo && (
-                              <View style={styles.infoTooltipBubble}>
-                                <Text style={styles.metricSubLabel}>
-                                  How many minutes each player gets if everyone
-                                  plays the same amount of time.
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-
-                          {/* Sub Block Column: Displays block size AND exact target rotation frequency interval */}
-                          <View style={styles.metricBox}>
-                            <Text style={styles.metricValue}>
-                              {optimalSubGroup}{" "}
-                              {matchConfig.subGroupSizeOverride !== null
-                                ? "🔒"
-                                : "(Auto)"}
-                            </Text>
-
-                            <TouchableOpacity
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 4,
-                                paddingVertical: 2,
-                              }}
-                              onPress={() =>
-                                setShowSubBlockInfo(!showSubBlockInfo)
-                              }
-                              activeOpacity={0.7}
-                            >
-                              <Text style={styles.metricLabel}>
-                                Sub Block Size
-                              </Text>
-                              <View style={styles.infoIconCircle}>
-                                <Text style={styles.infoIconText}>i</Text>
-                              </View>
-                            </TouchableOpacity>
-
-                            {/* Conditional Tooltip Explanation Panel: Displays in simple language when icon triggers */}
-                            {showSubBlockInfo && (
-                              <View
-                                style={[styles.infoTooltipBubble, { right: 0 }]}
-                              >
-                                <Text style={styles.metricSubLabel}>
-                                  The number of players you change at once, and
-                                  how many minutes between each substitution
-                                  break.
-                                </Text>
-                              </View>
-                            )}
-
-                            <Text
-                              style={{
-                                color: "#10B981",
-                                fontSize: 10,
-                                fontWeight: "700",
-                                marginTop: 6,
-                                backgroundColor: "#064E3B",
-                                paddingVertical: 2,
-                                paddingHorizontal: 6,
-                                borderRadius: 4,
-                                borderWidth: 1,
-                                borderColor: "#047857",
-                                textAlign: "center",
-                              }}
-                            >
-                              ⏱️ Every{" "}
-                              {usePlayerStore
-                                .getState()
-                                .calculateRotationInterval()
-                                .toFixed(1)}
-                              m
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* NEW: Large, centered full-width button positioned below stats and above Goalie toggle */}
-                        <TouchableOpacity
-                          style={{
-                            backgroundColor: "#0F172A",
-                            paddingVertical: 12,
-                            borderRadius: 8,
-                            borderWidth: 1,
-                            borderColor: "#334155",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            marginBottom: 12,
-                            marginTop: 4,
-                            width: "100%",
-                          }}
-                          onPress={() => setShowSettings(true)}
-                        >
-                          <Text
-                            style={{
-                              color: "#38BDF8",
-                              fontSize: 13,
-                              fontWeight: "700",
-                              letterSpacing: 0.5,
-                            }}
-                          >
-                            ⚙️ Edit Match Settings
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-
-                    <TouchableOpacity
-                      style={[
-                        styles.toggleBtn,
-                        matchConfig.includeGoalie && styles.toggleBtnActive,
-                      ]}
-                      onPress={() =>
-                        updateMatchConfig({
-                          includeGoalie: !matchConfig.includeGoalie,
-                        })
-                      }
-                    >
-                      <Text style={styles.toggleBtnText}>
-                        {matchConfig.includeGoalie
-                          ? "Including Goalie in playtime per player"
-                          : "Goalie Excluded (Plays 100%)"}
-                      </Text>
-                    </TouchableOpacity>
-
-                    <View style={styles.infoBanner}>
-                      <Text style={styles.infoBannerText}>
-                        {matchConfig.includeGoalie
-                          ? "ℹ️ Currently, the playtime per player includes the goalie and assumes the goalie will be rotated to play outfield at some stage during the game."
-                          : "ℹ️ Currently, the playtime per player total excludes the goalie and assumes the goalie will play 100% in goal."}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.sectionHeading,
-                      { marginHorizontal: 16, marginTop: 16 },
-                    ]}
-                  >
-                    Registered Squad Members (Tap to Edit)
-                  </Text>
-                </View>
-              }
-              ListEmptyComponent={
-                <Text style={styles.emptyText}>
-                  No players on this roster yet. Add squad members below!
-                </Text>
-              }
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  activeOpacity={0.6}
-                  style={[
-                    styles.playerCard,
-                    editingPlayerId === item.id && styles.playerCardEditing,
-                  ]}
-                  onPress={() => handleSelectPlayerForEdit(item.id)}
-                >
-                  <View style={styles.playerInfo}>
-                    <View style={styles.jerseyBadge}>
-                      <Text style={styles.jerseyText}>{item.jerseyNumber}</Text>
-                    </View>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={styles.playerName}>{item.name}</Text>
-                      <Text style={styles.playerPosition}>
-                        Positions:{" "}
-                        <Text style={{ color: "#38BDF8", fontWeight: "500" }}>
-                          {item.primaryPosition
-                            ? `${item.primaryPosition} (Preferred)${item.secondaryPositions.length > 0 ? `, ${item.secondaryPositions.join(", ")}` : ""}`
-                            : [...item.secondaryPositions].join(", ")}
-                        </Text>
-                      </Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.deleteBtn}
-                    onPress={() => {
-                      if (editingPlayerId === item.id) handleCancelEdit();
-                      deletePlayer(item.id);
-                    }}
-                  >
-                    <Text style={styles.deleteBtnText}>Remove</Text>
-                  </TouchableOpacity>
-                </TouchableOpacity>
-              )}
-              // STICKY FOOTER SECTION: Keeps your player creation form safely loading at the very bottom
-              ListFooterComponent={
-                <View
-                  style={[
-                    styles.formPanel,
-                    {
-                      marginTop: 16,
-                      borderRadius: 12,
-                      marginHorizontal: 16,
-                      borderTopWidth: 0,
-                      marginBottom: 32,
-                    },
-                    editingPlayerId !== null && styles.formPanelEditingMode,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.formLabel,
-                      {
-                        marginTop: 0,
-                        color: editingPlayerId ? "#EAB308" : "#94A3B8",
-                      },
-                    ]}
-                  >
-                    {editingPlayerId
-                      ? "⚡ Modify Selected Profile:"
-                      : "Add New Player Profile:"}
-                  </Text>
-
-                  <View style={styles.inputRow}>
-                    <TextInput
-                      style={[styles.input, { flex: 3 }]}
-                      placeholder="Player Name"
-                      value={playerName}
-                      onChangeText={setPlayerName}
-                      placeholderTextColor="#888"
-                    />
-                    <View style={{ flex: 1, alignItems: "center" }}>
-                      <TextInput
-                        style={[
-                          styles.input,
-                          { width: "100%", textAlign: "center" },
-                        ]}
-                        placeholder="No."
-                        value={jersey}
-                        onChangeText={setJersey}
-                        keyboardType="default"
-                        placeholderTextColor="#888"
+          <FlatList
+            data={currentTeamPlayers}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContainer}
+            // STICKY HEADER MATRIX LAYER
+            ListHeaderComponent={
+              <View style={{ marginBottom: 12 }}>
+                <MatchMetricsCard
+                  teamName={activeTeamName}
+                  matchConfig={matchConfig}
+                  currentTeamPlayers={currentTeamPlayers}
+                  targetPlaytime={targetPlaytime}
+                  optimalSubGroup={optimalSubGroup}
+                  rotationInterval={rotationInterval}
+                  onToggleGoalie={() =>
+                    updateMatchConfig({
+                      includeGoalie: !matchConfig.includeGoalie,
+                    })
+                  }
+                  onOpenSettings={() => setShowSettings(!showSettings)}
+                  renderSettingsDropdown={
+                    showSettings ? (
+                      <MatchSettingsModal
+                        matchConfig={matchConfig}
+                        currentTeamPlayers={currentTeamPlayers}
+                        onApplySettings={handleApplySettings}
+                        onUpdateSubGroupSizeOverride={
+                          handleUpdateSubGroupSizeOverride
+                        }
+                        onClose={() => setShowSettings(false)}
                       />
-                      <Text style={styles.optionalLabel}>optional</Text>
-                    </View>
-                  </View>
+                    ) : null
+                  }
+                />
 
-                  <Text style={styles.formLabel}>Positions Played:</Text>
-                  <Text style={styles.formSubLabel}>
-                    Tap all zones this player can safely play
-                  </Text>
-                  <View style={styles.positionSelectorRow}>
-                    {positionsList.map((pos) => {
-                      const isSelected = selectedPositions.includes(pos);
-                      return (
-                        <TouchableOpacity
-                          key={pos}
-                          style={[
-                            styles.posChip,
-                            isSelected && styles.positionsPlayedActive,
-                          ]}
-                          onPress={() => handleTogglePosition(pos)}
-                        >
-                          <Text
-                            style={[
-                              styles.posChipText,
-                              isSelected && styles.posChipTextActive,
-                            ]}
-                          >
-                            {pos}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {selectedPositions.length >= 2 && (
-                    <View style={styles.animatedContainer}>
-                      <Text style={styles.formLabel}>
-                        Preferred Role (Optional):
-                      </Text>
-                      <Text style={styles.formSubLabel}>
-                        Select their absolute best position to weight rotation
-                        priorities first
-                      </Text>
-                      <View style={styles.positionSelectorRow}>
-                        {positionsList.map((pos) => {
-                          const isAvailable = selectedPositions.includes(pos);
-                          const isPreferred = preferredRole === pos;
-
-                          return (
-                            <TouchableOpacity
-                              key={pos}
-                              disabled={!isAvailable}
-                              style={[
-                                styles.posChip,
-                                isPreferred && styles.primaryPosChipActive,
-                                !isAvailable && {
-                                  opacity: 0.15,
-                                  backgroundColor: "#0F172A",
-                                },
-                              ]}
-                              onPress={() =>
-                                setPreferredRole(
-                                  preferredRole === pos ? null : pos,
-                                )
-                              }
-                            >
-                              <Text
-                                style={[
-                                  styles.posChipText,
-                                  isPreferred && styles.posChipTextActive,
-                                ]}
-                              >
-                                {pos}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  )}
-
-                  <View
-                    style={{
-                      flexDirection: editingPlayerId ? "row" : "column",
-                      gap: 8,
-                      marginTop: 8,
-                    }}
-                  >
-                    {editingPlayerId && (
-                      <TouchableOpacity
-                        style={[
-                          styles.submitBtn,
-                          { flex: 1, backgroundColor: "#475569" },
-                        ]}
-                        onPress={handleCancelEdit}
-                      >
-                        <Text style={styles.submitBtnText}>Cancel</Text>
-                      </TouchableOpacity>
-                    )}
-                    <TouchableOpacity
-                      style={[
-                        styles.submitBtn,
-                        {
-                          flex: editingPlayerId ? 2 : 0,
-                          backgroundColor: editingPlayerId
-                            ? "#EAB308"
-                            : "#10B981",
-                        },
-                      ]}
-                      onPress={handleSaveOrUpdatePlayer}
-                    >
-                      <Text
-                        style={[
-                          styles.submitBtnText,
-                          editingPlayerId && { color: "#0F172A" },
-                        ]}
-                      >
-                        {editingPlayerId
-                          ? "Update Profile Changes"
-                          : "Add Player to Active Team"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              }
-            />
-          </>
+                <Text style={styles.sectionHeading}>
+                  Registered Squad Members (Tap player name to edit)
+                </Text>
+              </View>
+            }
+            // LIST EMPTY FALLBACK
+            ListEmptyComponent={
+              <Text style={styles.emptyText}>
+                No players on this roster yet. Add squad members below!
+              </Text>
+            }
+            // INDIVIDUAL ACTIVE ROSTER MATRIX ITEMS
+            renderItem={({ item }) => (
+              <PlayerCardItem
+                player={item}
+                isEditing={editingPlayerId === item.id}
+                onSelect={(id) => setEditingPlayerId(id)}
+                onDelete={(id) => {
+                  if (editingPlayerId === id) setEditingPlayerId(null);
+                  deletePlayer(id);
+                }}
+              />
+            )}
+            // STICKY FORM PANEL FOOTER ATOM
+            ListFooterComponent={
+              <PlayerFormPanel
+                editingPlayerId={editingPlayerId}
+                players={allPlayers}
+                onSavePlayer={handleSaveOrUpdatePlayer}
+                onCancel={() => setEditingPlayerId(null)}
+              />
+            }
+          />
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -1110,34 +216,10 @@ export default function RosterScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0F172A" },
-  teamPanel: {
-    backgroundColor: "#1E293B",
-    padding: 16,
-    borderBottomWidth: 1,
-    borderColor: "#334155",
-  },
-  sectionHeading: {
-    color: "#94A3B8",
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-  },
-  teamSlider: { flexDirection: "row", marginBottom: 12, marginTop: 8 },
-  teamChip: {
+  container: {
+    flex: 1,
     backgroundColor: "#0F172A",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: "#334155",
-    justifyContent: "center",
   },
-  teamChipActive: { backgroundColor: "#0284C7", borderColor: "#38BDF8" },
-  teamChipText: { color: "#94A3B8", fontSize: 13, fontWeight: "600" },
-  teamChipTextActive: { color: "#F8FAFC", fontWeight: "700" },
   onboardingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -1156,219 +238,23 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
   },
-  dashboardCard: {
-    backgroundColor: "#1E293B",
-    padding: 14,
+  listContainer: {
+    paddingVertical: 12,
+  },
+  sectionHeading: {
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 1,
     marginHorizontal: 16,
     marginTop: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#334155",
   },
-  dashboardTitle: {
-    color: "#F8FAFC",
-    fontSize: 14,
-    fontWeight: "700",
-    flex: 1,
-  },
-  settingsLink: { padding: 4 },
-  settingsLinkText: { color: "#38BDF8", fontSize: 12, fontWeight: "600" },
-  settingsDropdown: {
-    backgroundColor: "#0F172A",
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  applyBtn: {
-    backgroundColor: "#0284C7",
-    padding: 10,
-    borderRadius: 6,
-    alignItems: "center",
-    marginTop: 10,
-  },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  metricBox: { alignItems: "center", flex: 1 },
-  metricValue: { color: "#38BDF8", fontSize: 20, fontWeight: "800" },
-  metricLabel: { color: "#94A3B8", fontSize: 11, marginTop: 2 },
-  toggleBtn: {
-    backgroundColor: "#334155",
-    padding: 10,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  toggleBtnActive: { backgroundColor: "#0284C7" },
-  toggleBtnText: { color: "#F8FAFC", fontSize: 12, fontWeight: "600" },
-  listContainer: { paddingVertical: 12 },
   emptyText: {
     color: "#64748B",
     textAlign: "center",
     marginTop: 30,
     fontSize: 13,
     fontStyle: "italic",
-  },
-  playerCard: {
-    backgroundColor: "#1E293B",
-    padding: 12,
-    borderRadius: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-    marginHorizontal: 16,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  playerCardEditing: {
-    borderColor: "#EAB308",
-    backgroundColor: "#282512",
-  },
-  playerInfo: { flexDirection: "row", alignItems: "center", flex: 1 },
-  jerseyBadge: {
-    backgroundColor: "#334155",
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
-  },
-  jerseyText: { color: "#38BDF8", fontWeight: "700", fontSize: 14 },
-  playerName: { color: "#F8FAFC", fontSize: 15, fontWeight: "600" },
-  playerPosition: { color: "#94A3B8", fontSize: 11, marginTop: 3 },
-  deleteBtn: { padding: 6 },
-  deleteBtnText: { color: "#EF4444", fontSize: 13, fontWeight: "500" },
-  formPanel: {
-    backgroundColor: "#1E293B",
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  formPanelEditingMode: {
-    borderColor: "#EAB308",
-    backgroundColor: "#1E1B13",
-  },
-  formLabel: {
-    color: "#94A3B8",
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 4,
-  },
-  formSubLabel: {
-    color: "#64748B",
-    fontSize: 10,
-    marginBottom: 6,
-    marginTop: 1,
-  },
-  inputRow: { flexDirection: "row", gap: 8, marginBottom: 10, marginTop: 8 },
-  input: {
-    backgroundColor: "#0F172A",
-    color: "#F8FAFC",
-    padding: 12,
-    borderRadius: 6,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  teamInlineBtn: {
-    backgroundColor: "#10B981",
-    paddingHorizontal: 16,
-    borderRadius: 6,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  positionSelectorRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 4,
-    marginBottom: 6,
-    marginTop: 4,
-  },
-  posChip: {
-    flex: 1,
-    backgroundColor: "#0F172A",
-    paddingVertical: 8,
-    borderRadius: 6,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  positionsPlayedActive: { backgroundColor: "#0284C7", borderColor: "#38BDF8" },
-  primaryPosChipActive: { backgroundColor: "#E11D48", borderColor: "#FB7185" },
-  posChipText: { color: "#94A3B8", fontSize: 11, fontWeight: "600" },
-  posChipTextActive: { color: "#F8FAFC", fontWeight: "700" },
-  animatedContainer: {
-    marginTop: 4,
-    paddingVertical: 4,
-    borderTopWidth: 1,
-    borderColor: "#232E3F",
-  },
-  submitBtn: {
-    backgroundColor: "#10B981",
-    padding: 14,
-    borderRadius: 6,
-    alignItems: "center",
-  },
-  submitBtnText: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
-  infoBanner: {
-    backgroundColor: "#0F172A",
-    padding: 10,
-    borderRadius: 6,
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  infoBannerText: {
-    color: "#94A3B8",
-    fontSize: 11,
-    lineHeight: 16,
-    fontStyle: "italic",
-  },
-  optionalLabel: {
-    color: "#64748B",
-    fontSize: 9,
-    fontWeight: "500",
-    marginTop: 4,
-    textTransform: "lowercase",
-  },
-  metricSubLabel: {
-    color: "#94A3B8",
-    fontSize: 9,
-    lineHeight: 12,
-    textAlign: "center",
-  },
-  infoIconCircle: {
-    backgroundColor: "#334155",
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#475569",
-  },
-  infoIconText: {
-    color: "#38BDF8",
-    fontSize: 9,
-    fontWeight: "800",
-    fontStyle: "italic",
-    lineHeight: 11,
-  },
-  infoTooltipBubble: {
-    backgroundColor: "#0F172A",
-    padding: 6,
-    borderRadius: 6,
-    marginTop: 4,
-    borderWidth: 1,
-    borderColor: "#334155",
-    position: "absolute",
-    top: 45, // Absolute stacking protection layer over the row constraints
-    width: 110,
-    zIndex: 99,
   },
 });

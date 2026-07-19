@@ -12,7 +12,8 @@ import { PositionChip } from "../ui/PositionChip";
 
 interface PlayerFormPanelProps {
   editingPlayerId: string | null;
-  players: Player[];
+  players?: Player[]; // ✨ FIXED: Made optional for safe inline list use
+  player?: Player; // ✨ NEW: Accepts the direct player reference from the row card
   onSavePlayer: (playerData: {
     name: string;
     jerseyNumber: string;
@@ -24,7 +25,8 @@ interface PlayerFormPanelProps {
 
 export function PlayerFormPanel({
   editingPlayerId,
-  players,
+  players = [], // Fallback default to empty array
+  player, // Destructure the passed inline object
   onSavePlayer,
   onCancel,
 }: PlayerFormPanelProps) {
@@ -44,23 +46,32 @@ export function PlayerFormPanel({
     "Forward",
   ];
 
+  // 🌟 FIX: Determine a single stable string dependency pointer
+  const stableTargetId = player?.id || editingPlayerId;
+
   useEffect(() => {
-    if (editingPlayerId) {
-      const targetPlayer = players.find((p) => p.id === editingPlayerId);
-      if (targetPlayer) {
-        setPlayerName(targetPlayer.name);
-        setJersey(targetPlayer.jerseyNumber);
-        const combined: FootballPosition[] = [];
-        if (targetPlayer.primaryPosition)
-          combined.push(targetPlayer.primaryPosition);
-        targetPlayer.secondaryPositions.forEach((p) => combined.push(p));
-        setSelectedPositions(combined);
-        setPreferredRole(targetPlayer.primaryPosition);
+    // Look up target data using our prioritized fallback logic
+    const targetPlayer =
+      player ||
+      (editingPlayerId ? players.find((p) => p.id === editingPlayerId) : null);
+
+    if (targetPlayer) {
+      setPlayerName(targetPlayer.name);
+      setJersey(targetPlayer.jerseyNumber);
+
+      const combined: FootballPosition[] = [];
+      if (targetPlayer.primaryPosition) {
+        combined.push(targetPlayer.primaryPosition);
       }
+      targetPlayer.secondaryPositions.forEach((p) => combined.push(p));
+
+      setSelectedPositions(combined);
+      setPreferredRole(targetPlayer.primaryPosition);
     } else {
       resetLocalForm();
     }
-  }, [editingPlayerId, players]);
+    // 🌟 FIX: Depend strictly on the stable string variable to avoid infinite mutation loops
+  }, [stableTargetId]);
 
   useEffect(() => {
     if (selectedPositions.length < 2) {
@@ -86,13 +97,11 @@ export function PlayerFormPanel({
   };
 
   const handleSubmit = () => {
-    // 1. Validate name input field
     if (!playerName.trim()) {
       Alert.alert("Missing Name", "Please enter a player name.");
       return;
     }
 
-    // 2. Enforce that at least one tactical zone position is selected
     if (selectedPositions.length === 0) {
       Alert.alert(
         "Position Required",
@@ -101,7 +110,6 @@ export function PlayerFormPanel({
       return;
     }
 
-    // 3. Fallback initials calculation for empty jersey inputs
     let finalJerseyValue = jersey.trim();
     if (!finalJerseyValue) {
       const nameParts = playerName.trim().split(/\s+/);
@@ -115,10 +123,8 @@ export function PlayerFormPanel({
           : playerName.trim().substring(0, 2).toUpperCase();
     }
 
-    // 4. Filter preferred role out of secondary positions array
     const secondary = selectedPositions.filter((p) => p !== preferredRole);
 
-    // 5. Notify the parent state orchestrator handler
     onSavePlayer({
       name: playerName.trim(),
       jerseyNumber: finalJerseyValue,
@@ -126,7 +132,6 @@ export function PlayerFormPanel({
       secondaryPositions: secondary,
     });
 
-    // 6. Reset the form if we are adding a brand-new player
     if (!editingPlayerId) {
       resetLocalForm();
     }
@@ -268,7 +273,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     borderRadius: 12,
     marginHorizontal: 16,
-    marginBottom: 32,
+    marginBottom: 0,
   },
   formPanelEditingMode: {
     borderColor: "#EAB308",

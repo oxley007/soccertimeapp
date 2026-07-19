@@ -1,20 +1,23 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { useColorScheme } from "react-native";
-// 1️⃣ Import the Gesture Handler layout wrapper
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import "../services/firebase";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
-import AppTabs from "@/components/app-tabs";
 
-export default function TabLayout() {
+export default function RootLayout() {
   const colorScheme = useColorScheme();
 
   return (
-    // 2️⃣ Wrap everything inside the GestureHandlerRootView context provider
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        {/* Keep your immersive splash engine mounted here */}
         <AnimatedSplashOverlay />
-        <AppTabs />
+
+        {/* Native Stack routes users directly into our new file-based tab group layout */}
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+        </Stack>
       </ThemeProvider>
     </GestureHandlerRootView>
   );
