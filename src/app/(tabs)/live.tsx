@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,9 +8,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet";
 import { LiveMatchHeader } from "../../components/live/LiveMatchHeader";
 import { NextSubBanner } from "../../components/live/NextSubBanner";
 import { TacticalMatchPitch } from "../../components/live/TacticalMatchPitch";
+import { PostGameSummaryModal } from "../../components/match/PostGameSummaryModal";
 import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
 import { TokenWalletWidget } from "../../components/ui/TokenWalletWidget";
 import { analyticsService } from "../../services/analytics";
@@ -31,6 +32,7 @@ export default function LiveMatchCenterScreen() {
 
   // --- ➕ New Post-Game Handover Visibility Local States ---
   const [summaryVisible, setSummaryVisible] = useState(false);
+  const [authSheetVisible, setAuthSheetVisible] = useState(false);
 
   useEffect(() => {
     analyticsService.trackEvent("SCREEN_VIEW", {
@@ -142,20 +144,43 @@ export default function LiveMatchCenterScreen() {
     setSummaryVisible(true);
   };
 
-  // --- Finalizes store state modifications and archives to cloud backend ---
+  // --- Finalizes the summary list view and decides whether to intercept ---
   const handleFinalizeAndResetPlayground = async () => {
+    // Hide the post-game summary metrics card modal
+    setSummaryVisible(false);
+
+    // Check the active Firebase session configuration status
+    const currentUserId = auth.currentUser?.uid || "";
+
+    if (currentUserId) {
+      // 🛡️ User is logged in: Bypasses gate, streams to Firestore, flushes sandbox
+      const stableMatchId =
+        liveMatch.activeMatchId || `match-fallback-${Date.now()}`;
+      await completeMatchAndHandover(currentUserId, stableMatchId);
+    } else {
+      // 🚧 User is an unauthenticated Guest: Intercept and summon the Auth Wall Sheet
+      setAuthSheetVisible(true);
+    }
+  };
+
+  // --- Action Hook 1: Handles successful user login/registration inside the modal gate ---
+  const handleAuthGateSuccess = async (newUserId: string) => {
+    setAuthSheetVisible(false);
     const stableMatchId =
       liveMatch.activeMatchId || `match-fallback-${Date.now()}`;
 
-    // 1️⃣ Automatically hide the performance breakdown modal sheet
-    setSummaryVisible(false);
+    // Complete handover and push to cloud using the newly verified user ID string
+    await completeMatchAndHandover(newUserId, stableMatchId);
+  };
 
-    // 2️⃣ Pull the real user ID from the active Firebase session configuration
-    // (Resolves to a real alphanumeric string if logged in, or "" if offline/guest)
-    const currentAuthUserId = auth.currentUser?.uid || "";
+  // --- Action Hook 2: Handles the explicit "Continue without saving" guest escape hatch ---
+  const handleAuthGateGuestBypass = async () => {
+    setAuthSheetVisible(false);
+    const stableMatchId =
+      liveMatch.activeMatchId || `match-fallback-${Date.now()}`;
 
-    // 3️⃣ Dispatch store action: runs local reset + cloud sync batch transactional call
-    await completeMatchAndHandover(currentAuthUserId, stableMatchId);
+    // Pass empty string "" as user ID so the store flushes state but stays local-only
+    await completeMatchAndHandover("", stableMatchId);
   };
 
   return (
@@ -221,61 +246,20 @@ export default function LiveMatchCenterScreen() {
           />
 
           {/* ➕ SR-3: Post-Game Performance Summary Modal Container Dashboard */}
-          <Modal
+          <PostGameSummaryModal
             visible={summaryVisible}
-            animationType="slide"
-            transparent={true}
-          >
-            <View style={styles.modalBlurOverlayContainer}>
-              <View style={styles.summaryDashboardCard}>
-                <Text style={styles.summaryModalTitle}>
-                  Post-Game Performance Summary
-                </Text>
-                <Text style={styles.summaryModalSubTitle}>
-                  Individual Minutes Played & Positions Breakdown
-                </Text>
+            activeTeamPlayers={activeTeamPlayers}
+            onFinalizeHandover={handleFinalizeAndResetPlayground}
+          />
 
-                <ScrollView style={styles.summaryStatsListScroll}>
-                  {activeTeamPlayers.map((player) => (
-                    <View key={player.id} style={styles.playerStatSummaryRow}>
-                      <View>
-                        <Text style={styles.playerNameLabel}>
-                          #{player.jerseyNumber} {player.name}
-                        </Text>
-                        <Text style={styles.positionBreakdownText}>
-                          {player.currentMatchPositionRecords.length > 0
-                            ? player.currentMatchPositionRecords
-                                .map(
-                                  (r) => `${r.position} (${r.minutesPlayed}m)`,
-                                )
-                                .join(", ")
-                            : "No active field positions logged"}
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: "flex-end" }}>
-                        <Text style={styles.minutesTotalLabel}>
-                          {player.currentMatchOnFieldMinutes}{" "}
-                          <Text style={styles.minUnit}>mins on pitch</Text>
-                        </Text>
-                        <Text style={styles.subMinutesTotalLabel}>
-                          {player.currentMatchAsSubMinutes}m bench
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
-                </ScrollView>
-
-                <TouchableOpacity
-                  style={styles.doneResetPlaygroundBtn}
-                  onPress={handleFinalizeAndResetPlayground}
-                >
-                  <Text style={styles.doneBtnText}>
-                    Done & Reset Playground
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Modal>
+          {/* ➕ Reusable Conditional Authentication Handover Gate Checkpoint */}
+          <GlobalAuthSheet
+            visible={authSheetVisible}
+            promptMessage="Do you want to save player data to the cloud? Please login."
+            onClose={() => setAuthSheetVisible(false)}
+            onAuthSuccess={handleAuthGateSuccess}
+            onGuestBypass={handleAuthGateGuestBypass}
+          />
         </View>
       )}
     </SafeAreaView>
