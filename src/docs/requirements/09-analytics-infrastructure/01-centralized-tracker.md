@@ -2,7 +2,7 @@
 
 ## Objective
 
-Build a scalable, type-safe telemetry wrapper (`src/utils/analytics.ts`) that decouples individual component UI logic from any third-party analytics provider vendor SDKs.
+Build a scalable, type-safe telemetry wrapper (`src/services/analytics.ts`) that decouples individual component UI logic from any third-party analytics provider vendor SDKs.
 
 ## Technical Specifications
 

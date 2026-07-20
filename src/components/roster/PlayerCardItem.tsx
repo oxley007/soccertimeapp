@@ -1,52 +1,36 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { usePlayerStore } from "../../store/usePlayerStore";
 import { Player } from "../../types/player";
-import { PlayerFormPanel } from "./PlayerFormPanel";
 
 interface PlayerCardItemProps {
   player: Player;
-  isEditing: boolean;
-  onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
   onToggleAttendance?: (id: string) => void;
 }
 
 export function PlayerCardItem({
   player,
-  isEditing,
-  onSelect,
   onDelete,
   onToggleAttendance,
 }: PlayerCardItemProps) {
-  const store = usePlayerStore();
+  const router = useRouter();
   const isPresent = player.isAttending !== false;
 
   const handleCardPress = () => {
-    if (isEditing) {
-      onSelect(null);
-    } else {
-      onSelect(player.id);
-    }
+    // Pushes to the dynamic stack route: src/app/player/[id].tsx
+    router.push(`/player/${player.id}`);
   };
 
   return (
-    <View
-      style={[
-        styles.cardWrapperContainer,
-        isEditing && styles.cardWrapperEditing,
-      ]}
-    >
-      {/* --- ✨ REMOVED GLOBAL CARD TOUCHABLE OPACITY CONTAINER WRAPPER --- */}
+    <View style={styles.cardWrapperContainer}>
       <View style={[styles.playerCard, !isPresent && styles.playerCardAbsent]}>
-        {/* --- 1️⃣ LEFT BODY: Taps here toggle the accordion profile drawer cleanly --- */}
-        {/* --- 1️⃣ LEFT BODY: Taps here toggle the accordion profile drawer cleanly --- */}
+        {/* --- LEFT BODY: Navigates to dedicated profile screen --- */}
         <TouchableOpacity
           activeOpacity={0.6}
           style={styles.playerInfoTouchTarget}
           onPress={handleCardPress}
         >
-          {/* ✨ FIXED: Circle sits perfectly to the left of the text content */}
           <View
             style={[styles.jerseyBadge, !isPresent && styles.jerseyBadgeAbsent]}
           >
@@ -86,12 +70,12 @@ export function PlayerCardItem({
           </View>
         </TouchableOpacity>
 
-        {/* --- 2️⃣ RIGHT CLUSTER: Elements here are completely free from parent touch interception --- */}
+        {/* --- RIGHT CLUSTER: Highly Compact Action Controls --- */}
         <View style={styles.rightActionControlsContainer}>
           {onToggleAttendance && (
             <TouchableOpacity
               style={styles.checkboxTouchTarget}
-              onPress={() => onToggleAttendance(player.id)} // 🚀 FIXED: Works perfectly on the very first tap!
+              onPress={() => onToggleAttendance(player.id)}
               activeOpacity={0.7}
             >
               <View
@@ -101,45 +85,30 @@ export function PlayerCardItem({
                 ]}
               >
                 {isPresent && (
-                  <Ionicons name="checkmark" size={12} color="#0F172A" />
+                  <Ionicons name="checkmark" size={11} color="#0F172A" />
                 )}
               </View>
+              <Text
+                style={[
+                  styles.attendanceLabelText,
+                  !isPresent && styles.attendanceLabelAbsent,
+                ]}
+              >
+                Attending
+              </Text>
             </TouchableOpacity>
           )}
 
+          {/* 🗑️ UPDATED: Squeezed text out for a compact rubbish bin icon */}
           <TouchableOpacity
             style={styles.deleteBtn}
             onPress={() => onDelete(player.id)}
+            activeOpacity={0.6}
           >
-            <Text style={styles.deleteBtnText}>Delete</Text>
+            <Ionicons name="trash-outline" size={18} color="#EF4444" />
           </TouchableOpacity>
-
-          <Ionicons
-            name={isEditing ? "chevron-up" : "chevron-down"}
-            size={16}
-            color="#64748B"
-            style={{ marginLeft: 4 }}
-          />
         </View>
       </View>
-
-      {/* --- 3️⃣ INLINE EDIT DRAWER SECTION ACCORDION PORTAL --- */}
-      {isEditing && (
-        <View style={styles.inlineFormDrawer}>
-          <Text style={styles.inlineFormHeaderLabel}>
-            ✏️ Edit Player Tactical Profile:
-          </Text>
-          <PlayerFormPanel
-            editingPlayerId={player.id}
-            player={player}
-            onSavePlayer={(updatedData) => {
-              store.updatePlayer(player.id, updatedData);
-              onSelect(null);
-            }}
-            onCancel={() => onSelect(null)}
-          />
-        </View>
-      )}
     </View>
   );
 }
@@ -154,18 +123,9 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
     overflow: "hidden",
   },
-  cardWrapperEditing: {
-    borderColor: "#EAB308",
-    backgroundColor: "#1E293B",
-  },
   playerCardAbsent: {
     backgroundColor: "#111827",
     opacity: 0.7,
-  },
-  playerInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
   },
   jerseyBadgeAbsent: {
     backgroundColor: "#1F2937",
@@ -198,19 +158,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 3,
   },
-  checkboxTouchTarget: {
-    padding: 6,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  checkboxBase: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    justifyContent: "center",
-    alignItems: "center",
-  },
   checkboxChecked: {
     backgroundColor: "#38BDF8",
     borderColor: "#38BDF8",
@@ -219,31 +166,14 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     borderColor: "#475569",
   },
-  deleteBtn: {
-    padding: 6,
-  },
   deleteBtnText: {
     color: "#EF4444",
     fontSize: 13,
     fontWeight: "500",
   },
-  inlineFormDrawer: {
-    backgroundColor: "#0F172A",
-    padding: 14,
-    borderTopWidth: 1,
-    borderColor: "#334155",
-  },
-  inlineFormHeaderLabel: {
-    color: "#64748B",
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
   playerInfoTouchTarget: {
-    flexDirection: "row", // ✨ FIXED: Aligns circle left and name right horizontally
-    alignItems: "center", // Vertically centers the items alongside each other
+    flexDirection: "row",
+    alignItems: "center",
     flex: 1,
     paddingVertical: 12,
     paddingLeft: 12,
@@ -261,12 +191,44 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 12, // ✨ Adds spacing to separate the circle from the player text name
+    marginRight: 12,
+  },
+  checkboxTouchTarget: {
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    minWidth: 54,
+  },
+  checkboxBase: {
+    width: 16,
+    height: 16,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  attendanceLabelText: {
+    color: "#94A3B8",
+    fontSize: 9,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  attendanceLabelAbsent: {
+    color: "#475569",
   },
   rightActionControlsContainer: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingRight: 12, // ✨ Adds symmetric balance to match the left margin bounds
+    gap: 2, // Highly compressed spacing for narrow phone displays
+    paddingRight: 10,
+  },
+  deleteBtn: {
+    padding: 10, // Larger visual touch target area but zero text bloat
+    justifyContent: "center",
+    alignItems: "center",
   },
 });

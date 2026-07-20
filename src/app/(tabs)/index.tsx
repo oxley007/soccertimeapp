@@ -148,8 +148,7 @@ export default function RosterSetupScreen() {
               currentTeamPlayers && currentTeamPlayers.length > 0 ? (
                 <View style={{ marginBottom: 12 }}>
                   <Text style={styles.sectionHeading}>
-                    Registered Squad Members (Tap card to edit inline / Checkbox
-                    toggles attendance)
+                    Registered Squad Members (Tap player to edit)
                   </Text>
                 </View>
               ) : null
@@ -159,13 +158,11 @@ export default function RosterSetupScreen() {
                 No players on this roster yet. Add squad members below!
               </Text>
             }
+            // Inside your index.tsx layout view:
             renderItem={({ item }) => (
               <PlayerCardItem
                 player={item}
-                isEditing={editingPlayerId === item.id}
-                onSelect={(id) => setEditingPlayerId(id)}
                 onDelete={(id) => {
-                  if (editingPlayerId === id) setEditingPlayerId(null);
                   deletePlayer(id);
                 }}
                 onToggleAttendance={(id) => togglePlayerAttendance(id)}

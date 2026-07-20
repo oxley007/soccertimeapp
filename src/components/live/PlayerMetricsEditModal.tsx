@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
   Alert,
-  Dimensions,
   Modal,
   StyleSheet,
   Text,
@@ -41,28 +40,66 @@ export function PlayerMetricsEditModal({
     "Forward",
   ];
 
+  // Sync state cleanly if player object shifts underneath
   useEffect(() => {
+    setName(player.name);
+    setJersey(player.jerseyNumber);
+    setPreferredRole(player.primaryPosition);
+
     const combined: FootballPosition[] = [];
     if (player.primaryPosition) combined.push(player.primaryPosition);
-    player.secondaryPositions.forEach((pos) => combined.push(pos));
+    (player.secondaryPositions || []).forEach((pos) => {
+      if (!combined.includes(pos)) combined.push(pos);
+    });
     setSelectedPositions(combined);
   }, [player]);
 
   const handleTogglePosition = (pos: FootballPosition) => {
     if (selectedPositions.includes(pos)) {
       setSelectedPositions(selectedPositions.filter((p) => p !== pos));
+      if (preferredRole === pos) {
+        setPreferredRole(null);
+      }
     } else {
       setSelectedPositions([...selectedPositions, pos]);
     }
   };
 
+  // 📊 LIFETIME SEASON CHART DISTRIBUTION ENGINE
   const chartSegments = React.useMemo(() => {
-    const totalOnField = player.currentMatchOnFieldMinutes || 0;
-    const totalAsSub = player.currentMatchAsSubMinutes || 0;
-    const totalMatchTime = totalOnField + totalAsSub;
+    const historicalData = player.historicalStats || [];
 
-    if (totalMatchTime === 0) {
-      return [{ label: "Bench/Sub", percentage: 100, color: "#475569" }];
+    let totalLifetimeOnField = 0;
+    let totalLifetimeAsSub = 0;
+
+    // Hash maps to store compiled minutes per tactical zone across all recorded fixtures
+    const historicalPositionMinutesMap: Record<FootballPosition, number> = {
+      Goalie: 0,
+      Defender: 0,
+      Midfielder: 0,
+      Forward: 0,
+    };
+
+    // 1️⃣ Aggregate historical metrics arrays
+    historicalData.forEach((match) => {
+      totalLifetimeOnField += match.totalTimeOnField || 0;
+      totalLifetimeAsSub += match.totalTimeAsSub || 0;
+
+      if (match.positionBreakdown) {
+        match.positionBreakdown.forEach((record) => {
+          if (historicalPositionMinutesMap[record.position] !== undefined) {
+            historicalPositionMinutesMap[record.position] +=
+              record.minutesPlayed || 0;
+          }
+        });
+      }
+    });
+
+    const totalSeasonTime = totalLifetimeOnField + totalLifetimeAsSub;
+
+    // Handle baseline zero edge cases beautifully
+    if (totalSeasonTime === 0) {
+      return [{ label: "No Stats", percentage: 100, color: "#475569" }];
     }
 
     const distributions: {
@@ -70,44 +107,48 @@ export function PlayerMetricsEditModal({
       percentage: number;
       color: string;
     }[] = [];
-    const colorsMap: Record<string, string> = {
+
+    const colorsMap: Record<FootballPosition, string> = {
       Forward: "#EF4444",
       Midfielder: "#3B82F6",
       Defender: "#10B981",
       Goalie: "#F59E0B",
     };
 
-    let accountedFieldMinutes = 0;
-    player.currentMatchPositionRecords.forEach((record) => {
-      const pct = Math.round((record.minutesPlayed / totalMatchTime) * 100);
-      accountedFieldMinutes += record.minutesPlayed;
-      if (pct > 0) {
-        distributions.push({
-          label: record.position.substring(0, 3),
-          percentage: pct,
-          color: colorsMap[record.position] || "#10B981",
-        });
+    // 2️⃣ Calculate field percentage shares based on accumulated historical minutes
+    positionsList.forEach((pos) => {
+      const mins = historicalPositionMinutesMap[pos];
+      if (mins > 0) {
+        const pct = Math.round((mins / totalSeasonTime) * 100);
+        if (pct > 0) {
+          distributions.push({
+            label: pos.substring(0, 3).toUpperCase(),
+            percentage: pct,
+            color: colorsMap[pos],
+          });
+        }
       }
     });
 
-    const untrackedFieldMinutes = totalOnField - accountedFieldMinutes;
-    if (untrackedFieldMinutes > 0) {
-      const activeRole = player.primaryPosition || "Midfielder";
-      const pct = Math.round((untrackedFieldMinutes / totalMatchTime) * 100);
-      distributions.push({
-        label: activeRole.substring(0, 3),
-        percentage: pct,
-        color: colorsMap[activeRole],
-      });
+    // 3️⃣ Append cumulative lifetime substitution shares into tracking pool
+    if (totalLifetimeAsSub > 0) {
+      const subPct = Math.round((totalLifetimeAsSub / totalSeasonTime) * 100);
+      if (subPct > 0) {
+        distributions.push({
+          label: "SUB",
+          percentage: subPct,
+          color: "#64748B",
+        });
+      }
     }
 
-    if (totalAsSub > 0) {
-      const subPct = Math.round((totalAsSub / totalMatchTime) * 100);
-      distributions.push({
-        label: "SUB",
-        percentage: subPct,
-        color: "#64748B",
-      });
+    // Normalize layout proportions if rounding math misses 100% boundary boxes slightly
+    const sumPcts = distributions.reduce(
+      (acc, curr) => acc + curr.percentage,
+      0,
+    );
+    if (sumPcts > 0 && sumPcts !== 100 && distributions.length > 0) {
+      distributions[0].percentage += 100 - sumPcts;
     }
 
     return distributions;
@@ -141,11 +182,11 @@ export function PlayerMetricsEditModal({
       <View style={modalStyles.modalBlurOverlayContainer}>
         <View style={modalStyles.modalContentCard}>
           <Text style={modalStyles.modalHeaderTitle}>
-            🪪 Player Tactical Profile
+            🪪 Lifetime Season Profile
           </Text>
 
           <Text style={modalStyles.metricLabel}>
-            Match Playtime Breakdown Ratio:
+            Season Playtime Breakdown Ratio:
           </Text>
           <View style={modalStyles.chartTrackBar}>
             {chartSegments.map((seg, idx) => (
@@ -190,14 +231,15 @@ export function PlayerMetricsEditModal({
               placeholder="Name"
               value={name}
               onChangeText={setName}
-              placeholderTextColor="#888"
+              placeholderTextColor="#64748B"
             />
             <TextInput
               style={[modalStyles.input, { flex: 1, textAlign: "center" }]}
               placeholder="No."
               value={jersey}
               onChangeText={setJersey}
-              placeholderTextColor="#888"
+              placeholderTextColor="#64748B"
+              keyboardType="numeric"
             />
           </View>
 
@@ -241,12 +283,10 @@ export function PlayerMetricsEditModal({
               <Text style={modalStyles.btnText}>Dismiss</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[modalStyles.dialogBtn, { backgroundColor: "#EAB308" }]}
+              style={[modalStyles.dialogBtn, { backgroundColor: "#0284C7" }]}
               onPress={handleFormSubmit}
             >
-              <Text style={[modalStyles.btnText, { color: "#0F172A" }]}>
-                Save Profile
-              </Text>
+              <Text style={modalStyles.btnText}>Save Profile</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -262,8 +302,8 @@ const modalStyles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  modalContentCard: {
-    width: Dimensions.get("window").width - 32,
+  contentCardBox: {
+    width: "100%",
     backgroundColor: "#1E293B",
     borderRadius: 14,
     padding: 18,
@@ -323,4 +363,12 @@ const modalStyles = StyleSheet.create({
   legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendText: { color: "#64748B", fontSize: 10, fontWeight: "500" },
+  modalContentCard: {
+    width: "100%",
+    backgroundColor: "#1E293B",
+    borderRadius: 12,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: "#334155",
+  },
 });
