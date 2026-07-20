@@ -27,7 +27,7 @@ export const TokenWalletWidget: React.FC<TokenWalletWidgetProps> = ({
         {isSubscribed ? (
           <Text style={styles.text}>🌟 PRO ACTIVE</Text>
         ) : (
-          <Text style={styles.text}>🪙 {tokens} Tokens</Text>
+          <Text style={styles.text}>🪙x{tokens}</Text>
         )}
       </View>
     </TouchableOpacity>

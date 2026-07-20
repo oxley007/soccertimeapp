@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet";
 import { LiveMatchHeader } from "../../components/live/LiveMatchHeader";
-import { NextSubBanner } from "../../components/live/NextSubBanner";
+import { LiveMatchNextSubPanel } from "../../components/live/LiveMatchNextSubPanel";
 import { TacticalMatchPitch } from "../../components/live/TacticalMatchPitch";
 import { PostGameSummaryModal } from "../../components/match/PostGameSummaryModal";
 import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
@@ -18,6 +18,7 @@ import { useLiveMatchTimer } from "../../hooks/useLiveMatchTimer";
 import { analyticsService } from "../../services/analytics";
 import { auth } from "../../services/firebase";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { bannerInteractionEmitter } from "../../utils/bannerInteractionEmitter";
 
 export default function LiveMatchCenterScreen() {
   const teams = usePlayerStore((state) => state.teams);
@@ -34,10 +35,32 @@ export default function LiveMatchCenterScreen() {
   // Extract isolated master clock interval management hook
   const { isMatchTimerFinished } = useLiveMatchTimer();
 
+  const mainScrollViewRef = useRef<ScrollView>(null);
+  const subBannerRef = useRef<{ triggerReveal: () => void }>(null);
+
   useEffect(() => {
     analyticsService.trackEvent("SCREEN_VIEW", {
       screenName: "live_match_center",
     });
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = bannerInteractionEmitter.subscribe(() => {
+      if (subBannerRef.current) {
+        subBannerRef.current.triggerReveal();
+
+        // 🚀 PERFORMANT NATIVE AUTO-SCROLL
+        // Wrapped in a zero-ms timeout to allow the panel layout calculations to render
+        // a boundary box before calculating the scroll depth.
+        setTimeout(() => {
+          mainScrollViewRef.current?.scrollToEnd({ animated: true });
+        }, 60);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, []);
 
   const startLiveMatchClock = usePlayerStore(
@@ -161,9 +184,11 @@ export default function LiveMatchCenterScreen() {
             </TouchableOpacity>
           )}
 
+          {/* 3️⃣ Bind the layout reference pointer handle here */}
           <ScrollView
+            ref={mainScrollViewRef}
             style={{ flex: 1 }}
-            contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: 130 }}
             showsVerticalScrollIndicator={true}
           >
             <LiveMatchHeader
@@ -180,7 +205,9 @@ export default function LiveMatchCenterScreen() {
               onAssignPlayer={assignPlayerToCoordinate}
               onUpdatePlayerProfile={updatePlayer}
             />
-            <NextSubBanner
+
+            <LiveMatchNextSubPanel
+              ref={subBannerRef}
               onTriggerHardStop={() => {
                 setIsHardStop(true);
                 setStoreVisible(true);

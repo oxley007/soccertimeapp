@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { MatchConfig, Player } from "../../types/player";
@@ -13,6 +14,7 @@ interface MatchMetricsCardProps {
   onToggleGoalie: () => void;
   onOpenSettings: () => void;
   renderSettingsDropdown: React.ReactNode;
+  hideEditActions?: boolean; // 🟢 Prop to control the visual mode
 }
 
 export function MatchMetricsCard({
@@ -25,20 +27,30 @@ export function MatchMetricsCard({
   onToggleGoalie,
   onOpenSettings,
   renderSettingsDropdown,
+  hideEditActions = false, // Defaults to false to remain safe for index.tsx
 }: MatchMetricsCardProps) {
   const [showPlaytimeInfo, setShowPlaytimeInfo] = useState(false);
   const [showSubBlockInfo, setShowSubBlockInfo] = useState(false);
 
   return (
-    <View style={styles.dashboardCard}>
+    <View
+      style={[
+        styles.dashboardCard,
+        hideEditActions && styles.settingsScreenOverride,
+      ]}
+    >
       <View style={styles.headerRow}>
         <Text style={styles.dashboardTitle}>
           {teamName} — {matchConfig.totalFieldPositions}v
           {matchConfig.totalFieldPositions} ({matchConfig.matchDuration}m)
         </Text>
-        <TouchableOpacity style={{ padding: 4 }} onPress={onOpenSettings}>
-          <Text style={styles.settingsLinkText}>⚙️ Edit Setting</Text>
-        </TouchableOpacity>
+
+        {/* 🟢 Hide header edit action when hideEditActions is active */}
+        {!hideEditActions && (
+          <TouchableOpacity style={{ padding: 4 }} onPress={onOpenSettings}>
+            <Text style={styles.settingsLinkText}>⚙️ Edit Setting</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {renderSettingsDropdown ? (
@@ -94,41 +106,60 @@ export function MatchMetricsCard({
                 />
               )}
               <Text style={styles.badge}>
-                ⏱️ Every {rotationInterval.toFixed(1)}m
+                Sub Every {rotationInterval.toFixed(0)}min
               </Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.editBtnFullWidth}
-            onPress={onOpenSettings}
-          >
-            <Text style={styles.editBtnFullWidthText}>
-              ⚙️ Edit Match Settings
-            </Text>
-          </TouchableOpacity>
+          {/* 🟢 Hide full width edit action button when hideEditActions is active */}
+          {!hideEditActions && (
+            <TouchableOpacity
+              style={styles.editBtnFullWidth}
+              onPress={onOpenSettings}
+            >
+              <Text style={styles.editBtnFullWidthText}>
+                ⚙️ Edit Match Settings
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
+      {/* --- REFACTORED GOALIE CHECKBOX ROW --- */}
       <TouchableOpacity
-        style={[
-          styles.toggleBtn,
-          matchConfig.includeGoalie && styles.toggleBtnActive,
-        ]}
+        style={styles.checkboxTouchContainer}
         onPress={onToggleGoalie}
+        activeOpacity={0.7}
       >
-        <Text style={styles.toggleBtnText}>
-          {matchConfig.includeGoalie
-            ? "Including Goalie in playtime per player"
-            : "Goalie Excluded (Plays 100%)"}
+        <View
+          style={[
+            styles.checkboxBase,
+            matchConfig.includeGoalie
+              ? styles.checkboxChecked
+              : styles.checkboxUnchecked,
+          ]}
+        >
+          {matchConfig.includeGoalie && (
+            <Ionicons name="checkmark" size={12} color="#0F172A" />
+          )}
+        </View>
+        <Text style={styles.checkboxLabelText}>
+          Include Goalie in playtime calculations
         </Text>
       </TouchableOpacity>
 
-      <View style={styles.infoBanner}>
-        <Text style={styles.infoBannerText}>
+      {/* 🟢 REFACTORED: Box removed, replaced with clean inline icon helper row text */}
+      <View style={styles.inlineHelperRow}>
+        <Ionicons
+          name="information-circle-outline"
+          size={14}
+          color="#64748B"
+          style={{ marginTop: 1 }}
+        />
+        <Text style={styles.inlineHelperText}>
           {matchConfig.includeGoalie
-            ? "ℹ️ Currently, the playtime per player includes the goalie and assumes the goalie will be rotated to play outfield at some stage during the game."
-            : "ℹ️ Currently, the playtime per player total excludes the goalie and assumes the goalie will play 100% in goal."}
+            ? "Game Min/Player includes the goalie and assumes they rotate to outfield during the match."
+            : "Game Min/Player excludes the goalie and assumes they remain in goal 100% of the match."}
         </Text>
       </View>
     </View>
@@ -144,6 +175,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#334155",
+  },
+  settingsScreenOverride: {
+    marginHorizontal: 0, // Clears margins to fit within settings.tsx containers nicely
+    marginTop: 0,
   },
   headerRow: {
     flexDirection: "row",
@@ -236,19 +271,47 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.5,
   },
-  toggleBtn: {
-    backgroundColor: "#334155",
-    padding: 10,
-    borderRadius: 8,
+  checkboxTouchContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
+    marginTop: 4,
+  },
+  checkboxBase: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    justifyContent: "center",
     alignItems: "center",
   },
-  toggleBtnActive: {
-    backgroundColor: "#0284C7",
+  checkboxChecked: {
+    backgroundColor: "#38BDF8",
+    borderColor: "#38BDF8",
   },
-  toggleBtnText: {
+  checkboxUnchecked: {
+    backgroundColor: "transparent",
+    borderColor: "#475569",
+  },
+  checkboxLabelText: {
     color: "#F8FAFC",
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
+  },
+  inlineHelperRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingLeft: 2,
+    marginTop: 4,
+    paddingRight: 8,
+  },
+  inlineHelperText: {
+    color: "#64748B", // Dims down cleanly below primary text layers
+    fontSize: 11,
+    lineHeight: 15,
+    flex: 1,
   },
   infoBanner: {
     backgroundColor: "#0F172A",

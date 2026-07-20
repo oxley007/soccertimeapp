@@ -62,7 +62,7 @@ export function MatchSettingsModal({
 
   return (
     <View style={styles.settingsDropdown}>
-      <Text style={styles.formLabel}>Configure Match Parameters:</Text>
+      <Text style={styles.formLabel}>Configure Match Details:</Text>
       <View style={styles.inputRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.formSubLabel}>Total Game Time (mins)</Text>
@@ -96,31 +96,31 @@ export function MatchSettingsModal({
           label="Auto"
           isActive={matchConfig.subGroupSizeOverride === null}
           onPress={() => onUpdateSubGroupSizeOverride(null)}
-          subText={`(every ${getPreviewInterval(null).toFixed(0)}m)`}
+          subText={`sub every ${getPreviewInterval(null).toFixed(0)}m`}
         />
         <PositionChip
           label="1 Sub"
           isActive={matchConfig.subGroupSizeOverride === 1}
           onPress={() => onUpdateSubGroupSizeOverride(1)}
-          subText={`(every ${getPreviewInterval(1).toFixed(0)}m)`}
+          subText={`sub every ${getPreviewInterval(1).toFixed(0)}m`}
         />
         <PositionChip
           label="Pairs (2)"
           isActive={matchConfig.subGroupSizeOverride === 2}
           onPress={() => onUpdateSubGroupSizeOverride(2)}
-          subText={`(every ${getPreviewInterval(2).toFixed(0)}m)`}
+          subText={`sub every ${getPreviewInterval(2).toFixed(0)}m`}
         />
         <PositionChip
           label="Trios (3)"
           isActive={matchConfig.subGroupSizeOverride === 3}
           onPress={() => onUpdateSubGroupSizeOverride(3)}
-          subText={`(every ${getPreviewInterval(3).toFixed(0)}m)`}
+          subText={`sub every ${getPreviewInterval(3).toFixed(0)}m`}
         />
         <PositionChip
           label="Quads (4)"
           isActive={matchConfig.subGroupSizeOverride === 4}
           onPress={() => onUpdateSubGroupSizeOverride(4)}
-          subText={`(every ${getPreviewInterval(4).toFixed(0)}m)`}
+          subText={`sub every ${getPreviewInterval(4).toFixed(0)}m`}
         />
       </View>
 
@@ -129,7 +129,7 @@ export function MatchSettingsModal({
           <Text style={styles.cancelText}>Cancel</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.applyBtn} onPress={handleSave}>
-          <Text style={styles.submitBtnText}>Save Parameters</Text>
+          <Text style={styles.submitBtnText}>Save Match Details</Text>
         </TouchableOpacity>
       </View>
     </View>
