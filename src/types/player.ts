@@ -142,4 +142,5 @@ export interface PlayerStoreState {
   toggleSubscription: (active: boolean) => void;
 
   completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
+  resetPlaygroundWithoutSaving: () => void;
 }

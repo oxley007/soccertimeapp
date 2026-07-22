@@ -1,3 +1,4 @@
+import * as SQLite from "expo-sqlite"; // 👈 1. Import SQLite
 import React, { useEffect, useState } from "react";
 import {
   Alert,
@@ -8,8 +9,16 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { FootballPosition, Player } from "../../types/player";
+import {
+  FootballPosition,
+  HistoricalPlayerMatchStats,
+  Player,
+} from "../../types/player";
+import { calculateChartSegments } from "../../utils/statsHelpers"; // 👈 2. Import shared chart engine
 import { PositionChip } from "../ui/PositionChip";
+
+// 3. Connect to local SQLite database file
+const db = SQLite.openDatabaseSync("team_stats.db");
 
 interface ModalPanelProps {
   player: Player;
@@ -33,6 +42,11 @@ export function PlayerMetricsEditModal({
     player.primaryPosition,
   );
 
+  // 🎒 4. Local state array for historical storage data
+  const [sqliteHistory, setSqliteHistory] = useState<
+    HistoricalPlayerMatchStats[]
+  >([]);
+
   const positionsList: FootballPosition[] = [
     "Goalie",
     "Defender",
@@ -40,7 +54,7 @@ export function PlayerMetricsEditModal({
     "Forward",
   ];
 
-  // Sync state cleanly if player object shifts underneath
+  // Sync basic profile attributes and fetch history from phone storage when modal appears
   useEffect(() => {
     setName(player.name);
     setJersey(player.jerseyNumber);
@@ -52,107 +66,49 @@ export function PlayerMetricsEditModal({
       if (!combined.includes(pos)) combined.push(pos);
     });
     setSelectedPositions(combined);
-  }, [player]);
+
+    // 🔄 5. Load historical records instantly out from SQLite if modal is open
+    if (visible && player.id) {
+      try {
+        const rows = db.getAllSync(
+          "SELECT * FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
+          [player.id],
+        );
+
+        const parsedHistory: HistoricalPlayerMatchStats[] = rows.map(
+          (row: any) => ({
+            matchId: row.matchId,
+            totalTimeOnField: row.totalTimeOnField,
+            totalTimeAsSub: row.totalTimeAsSub,
+            positionBreakdown: row.positionBreakdown
+              ? JSON.parse(row.positionBreakdown)
+              : [],
+          }),
+        );
+
+        setSqliteHistory(parsedHistory);
+      } catch (error) {
+        console.error(
+          "Failed fetching modal stats from SQLite database:",
+          error,
+        );
+      }
+    }
+  }, [player, visible]);
+
+  // 📈 6. Compute charts using the shared external module pointed at sqlite data
+  const chartSegments = React.useMemo(() => {
+    return calculateChartSegments(sqliteHistory);
+  }, [sqliteHistory]);
 
   const handleTogglePosition = (pos: FootballPosition) => {
     if (selectedPositions.includes(pos)) {
       setSelectedPositions(selectedPositions.filter((p) => p !== pos));
-      if (preferredRole === pos) {
-        setPreferredRole(null);
-      }
+      if (preferredRole === pos) setPreferredRole(null);
     } else {
       setSelectedPositions([...selectedPositions, pos]);
     }
   };
-
-  // 📊 LIFETIME SEASON CHART DISTRIBUTION ENGINE
-  const chartSegments = React.useMemo(() => {
-    const historicalData = player.historicalStats || [];
-
-    let totalLifetimeOnField = 0;
-    let totalLifetimeAsSub = 0;
-
-    // Hash maps to store compiled minutes per tactical zone across all recorded fixtures
-    const historicalPositionMinutesMap: Record<FootballPosition, number> = {
-      Goalie: 0,
-      Defender: 0,
-      Midfielder: 0,
-      Forward: 0,
-    };
-
-    // 1️⃣ Aggregate historical metrics arrays
-    historicalData.forEach((match) => {
-      totalLifetimeOnField += match.totalTimeOnField || 0;
-      totalLifetimeAsSub += match.totalTimeAsSub || 0;
-
-      if (match.positionBreakdown) {
-        match.positionBreakdown.forEach((record) => {
-          if (historicalPositionMinutesMap[record.position] !== undefined) {
-            historicalPositionMinutesMap[record.position] +=
-              record.minutesPlayed || 0;
-          }
-        });
-      }
-    });
-
-    const totalSeasonTime = totalLifetimeOnField + totalLifetimeAsSub;
-
-    // Handle baseline zero edge cases beautifully
-    if (totalSeasonTime === 0) {
-      return [{ label: "No Stats", percentage: 100, color: "#475569" }];
-    }
-
-    const distributions: {
-      label: string;
-      percentage: number;
-      color: string;
-    }[] = [];
-
-    const colorsMap: Record<FootballPosition, string> = {
-      Forward: "#EF4444",
-      Midfielder: "#3B82F6",
-      Defender: "#10B981",
-      Goalie: "#F59E0B",
-    };
-
-    // 2️⃣ Calculate field percentage shares based on accumulated historical minutes
-    positionsList.forEach((pos) => {
-      const mins = historicalPositionMinutesMap[pos];
-      if (mins > 0) {
-        const pct = Math.round((mins / totalSeasonTime) * 100);
-        if (pct > 0) {
-          distributions.push({
-            label: pos.substring(0, 3).toUpperCase(),
-            percentage: pct,
-            color: colorsMap[pos],
-          });
-        }
-      }
-    });
-
-    // 3️⃣ Append cumulative lifetime substitution shares into tracking pool
-    if (totalLifetimeAsSub > 0) {
-      const subPct = Math.round((totalLifetimeAsSub / totalSeasonTime) * 100);
-      if (subPct > 0) {
-        distributions.push({
-          label: "SUB",
-          percentage: subPct,
-          color: "#64748B",
-        });
-      }
-    }
-
-    // Normalize layout proportions if rounding math misses 100% boundary boxes slightly
-    const sumPcts = distributions.reduce(
-      (acc, curr) => acc + curr.percentage,
-      0,
-    );
-    if (sumPcts > 0 && sumPcts !== 100 && distributions.length > 0) {
-      distributions[0].percentage += 100 - sumPcts;
-    }
-
-    return distributions;
-  }, [player]);
 
   const handleFormSubmit = () => {
     if (!name.trim()) {
@@ -301,14 +257,7 @@ const modalStyles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.75)",
     justifyContent: "center",
     alignItems: "center",
-  },
-  contentCardBox: {
-    width: "100%",
-    backgroundColor: "#1E293B",
-    borderRadius: 14,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: "#334155",
+    padding: 20,
   },
   modalHeaderTitle: {
     color: "#F8FAFC",

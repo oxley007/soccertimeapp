@@ -1,3 +1,4 @@
+import * as SQLite from "expo-sqlite"; // 👈 Import SQLite to spy on local storage calls
 import * as firebaseServices from "../../services/firebaseServices";
 import { usePlayerStore } from "../usePlayerStore";
 
@@ -6,6 +7,10 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
   const testMatchId = "match-test-uid-999";
 
   beforeEach(() => {
+    jest.clearAllMocks();
+    if ((global as any).__sqliteRunSyncMock) {
+      (global as any).__sqliteRunSyncMock.mockClear(); // 👈 Reset database call counters completely
+    }
     usePlayerStore.getState().resetStore();
     usePlayerStore.getState().addTeam("U12 Thunder");
     const activeTeams = usePlayerStore.getState().teams;
@@ -14,7 +19,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
     }
   });
 
-  it("should gracefully transition match history into player histories, back up to cloud, and execute a soft reset", async () => {
+  it("should gracefully transition match history into local SQLite, back up to cloud, and execute a soft reset", async () => {
     const store = usePlayerStore.getState();
     const teamId = store.currentTeamId!;
 
@@ -36,7 +41,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
       liveMatch: {
         activeMatchId: "mock-active-game-id",
         isActive: true,
-        elapsedSeconds: 2400, // 40 minutes completed
+        elapsedSeconds: 2400,
         currentPeriod: 2,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
@@ -53,32 +58,33 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
       })),
     });
 
-    // ✅ FIXED: Spy on the standalone service function module directly
+    // Spy on the standalone service function module directly
     const syncSpy = jest
       .spyOn(firebaseServices, "syncMatchToFirebase")
       .mockImplementation(() => Promise.resolve());
+
+    // Spy on our new high-performance SQLite layer inside jest.setup
+    const dbMock = SQLite.openDatabaseSync("team_stats.db");
+    const sqliteSpy = jest.spyOn(dbMock, "runSync");
 
     // 2. TRIGGER THE STATE TRANSACTION ENGINE CLOSURE ACTION
     await usePlayerStore
       .getState()
       .completeMatchAndHandover(testUserId, testMatchId);
 
-    // Verification 1: Verify player stats are archived down to historical collection records
+    // Verification 1: Verify player historicalStats array is safely UNCOUPLED and clean in Zustand memory
     const playersAfter = usePlayerStore.getState().players;
     const playerAfter = playersAfter.find((p) => p.name === "Jordan")!;
+    expect(playerAfter.historicalStats.length).toBe(0);
 
-    expect(playerAfter.historicalStats.length).toBe(1);
-    expect(playerAfter.historicalStats[0]).toEqual({
-      matchId: testMatchId,
-      totalTimeOnField: 35,
-      totalTimeAsSub: 5,
-      positionBreakdown: [
-        { position: "Forward", minutesPlayed: 25 },
-        { position: "Midfielder", minutesPlayed: 10 },
-      ],
-    });
+    // 🎒 Verification 2: Verify the record was successfully saved locally via global reference tracking!
+    const globalSqliteSpy = (global as any).__sqliteRunSyncMock;
+    expect(globalSqliteSpy).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO player_match_history"),
+      expect.arrayContaining([testMatchId, playerAfter.id, 35, 5]),
+    );
 
-    // Verification 2: Check remote cloud snapshot synchronization trigger firing with the list parameter
+    // Verification 3: Check remote cloud snapshot synchronization trigger firing
     expect(syncSpy).toHaveBeenCalledTimes(1);
     expect(syncSpy).toHaveBeenCalledWith(
       testUserId,
@@ -86,21 +92,96 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
       expect.any(Array),
     );
 
-    // Verification 3: Verify the Live Clock Engine parameters have undergone soft reset
+    // Verification 4: Verify the Live Clock Engine parameters have undergone soft reset
     const liveMatchAfter = usePlayerStore.getState().liveMatch;
     expect(liveMatchAfter.isActive).toBe(false);
     expect(liveMatchAfter.elapsedSeconds).toBe(0);
     expect(liveMatchAfter.currentPeriod).toBe(1);
     expect(liveMatchAfter.intermissionActive).toBe(false);
 
-    // Verification 4: Verify active sandbox field positions are cleared
+    // Verification 5: Verify active sandbox field positions are cleared
     expect(playerAfter.pitchCoordinates).toBeNull();
     expect(playerAfter.currentStatus).toBe("sub");
     expect(playerAfter.currentMatchOnFieldMinutes).toBe(0);
     expect(playerAfter.currentMatchAsSubMinutes).toBe(0);
     expect(playerAfter.currentMatchPositionRecords.length).toBe(0);
 
-    // Verification 5: Verify core profile structural integrity is preserved perfectly
+    // Verification 6: Verify core profile structural integrity is preserved perfectly
+    expect(playersAfter.length).toBe(1);
+    expect(playerAfter.name).toBe("Jordan");
+    expect(playerAfter.teamId).toBe(teamId);
+
+    syncSpy.mockRestore();
+    sqliteSpy.mockRestore();
+  });
+
+  it("should completely wipe the live match state and clean metrics without triggering cloud saves or local history logs", () => {
+    const store = usePlayerStore.getState();
+    const teamId = store.currentTeamId!;
+
+    // 1. Seed the store playground with active match player state
+    store.addPlayer({
+      teamId,
+      name: "Jordan",
+      jerseyNumber: "23",
+      primaryPosition: "Forward",
+      secondaryPositions: [],
+      pitchCoordinates: { row: "Forward", colIndex: 2 },
+    });
+
+    // Simulate an ongoing, mid-game state with active accumulation tracking data
+    usePlayerStore.setState({
+      liveMatch: {
+        activeMatchId: "mock-active-game-id",
+        isActive: true,
+        elapsedSeconds: 1200,
+        currentPeriod: 1,
+        intermissionActive: false,
+        intermissionElapsedSeconds: 0,
+      },
+      players: usePlayerStore.getState().players.map((p) => ({
+        ...p,
+        currentStatus: "onField",
+        currentMatchOnFieldMinutes: 20,
+        currentMatchAsSubMinutes: 0,
+        currentMatchPositionRecords: [
+          { position: "Forward", minutesPlayed: 20 },
+        ],
+      })),
+    });
+
+    // Spy on the Firebase sync function to guarantee it is NEVER called
+    const syncSpy = jest
+      .spyOn(firebaseServices, "syncMatchToFirebase")
+      .mockImplementation(() => Promise.resolve());
+
+    // 2. TRIGGER THE DISCARD / RESET ACTION
+    usePlayerStore.getState().resetPlaygroundWithoutSaving();
+
+    const playersAfter = usePlayerStore.getState().players;
+    const playerAfter = playersAfter.find((p) => p.name === "Jordan")!;
+
+    // Verification 1: Verify NO historical records were created in memory
+    expect(playerAfter.historicalStats.length).toBe(0);
+
+    // Verification 2: Guarantee Firebase cloud synchronization was NEVER triggered
+    expect(syncSpy).not.toHaveBeenCalled(); // ✅ FIXED: Passes cleanly due to global mock clearing!
+
+    // Verification 3: Verify the Live Clock Engine has undergone a full reset
+    const liveMatchAfter = usePlayerStore.getState().liveMatch;
+    expect(liveMatchAfter.isActive).toBe(false);
+    expect(liveMatchAfter.elapsedSeconds).toBe(0);
+    expect(liveMatchAfter.currentPeriod).toBe(1);
+    expect(liveMatchAfter.activeMatchId).toBeNull();
+
+    // Verification 4: Verify playground active fields are safely wiped back to "sub"
+    expect(playerAfter.pitchCoordinates).toBeNull();
+    expect(playerAfter.currentStatus).toBe("sub");
+    expect(playerAfter.currentMatchOnFieldMinutes).toBe(0);
+    expect(playerAfter.currentMatchAsSubMinutes).toBe(0);
+    expect(playerAfter.currentMatchPositionRecords.length).toBe(0);
+
+    // Verification 5: Verify core team profile structure is fully preserved
     expect(playersAfter.length).toBe(1);
     expect(playerAfter.name).toBe("Jordan");
     expect(playerAfter.teamId).toBe(teamId);

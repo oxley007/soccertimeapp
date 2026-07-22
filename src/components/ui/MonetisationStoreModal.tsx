@@ -1,5 +1,7 @@
-import React from "react";
+// src/components/modals/MonetisationStoreModal.tsx
+import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   StyleSheet,
@@ -8,6 +10,10 @@ import {
   View,
 } from "react-native";
 import { analyticsService } from "../../services/analytics";
+import {
+  RevenueCatPackageItem,
+  RevenueCatService,
+} from "../../services/revenueCatService";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 interface MonetisationStoreModalProps {
@@ -22,44 +28,70 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
   isHardStop = false,
 }) => {
   const store = usePlayerStore();
+  const [loading, setLoading] = useState<boolean>(false);
+  const [subOffers, setSubOffers] = useState<RevenueCatPackageItem[]>([]);
+  const [tokenOffers, setTokenOffers] = useState<RevenueCatPackageItem[]>([]);
 
-  // 📊 Vector 1: Track Paywall Visibility and Friction Intercepts
-  React.useEffect(() => {
+  useEffect(() => {
     if (visible) {
       analyticsService.trackEvent("MONETISATION_INTERCEPT_SHOWN", {
-        interceptTriggerReason: "zero_balance",
+        interceptTriggerReason: isHardStop ? "zero_balance" : "user_browse",
       });
+
+      const fetchProducts = async () => {
+        setLoading(true);
+        const { subscriptions, tokens } =
+          await RevenueCatService.loadStoreOfferings();
+        setSubOffers(subscriptions);
+        setTokenOffers(tokens);
+        setLoading(false);
+      };
+
+      fetchProducts();
     }
-  }, [visible]);
+  }, [visible, isHardStop]);
 
-  const handlePurchaseBundle = (amount: number, priceLabel: string) => {
-    // 📊 Vector 2: Track Token Bundle Selection Clicks
-    analyticsService.trackEvent("TOKEN_PURCHASE_ATTEMPTED", {
-      tierId: amount === 10 ? "bundle_10" : "bundle_50",
-      priceInCents: amount === 10 ? 299 : 999,
-    });
+  const handleProcessPurchase = async (pkgItem: RevenueCatPackageItem) => {
+    setLoading(true);
+    const success = await RevenueCatService.purchaseItem(
+      pkgItem,
+      (premiumStatus) => store.toggleSubscription(premiumStatus),
+      (tokenCount) => store.purchaseTokens(tokenCount),
+    );
+    setLoading(false);
 
-    store.purchaseTokens(amount);
-    Alert.alert("Success", `Purchased ${amount} Tokens via ${priceLabel}!`);
-    onClose();
+    if (success) {
+      Alert.alert(
+        "Success",
+        "Your account balance has been updated dynamically.",
+      );
+      onClose();
+    } else {
+      Alert.alert(
+        "Transaction Failed",
+        "Could not verify your native store purchase.",
+      );
+    }
   };
 
-  const handleToggleSub = () => {
-    // 📊 Vector 3: Track Unlimited Monthly Pass Purchase Path Intentions
-    if (!store.isSubscribed) {
-      analyticsService.trackEvent("TOKEN_PURCHASE_ATTEMPTED", {
-        tierId: "unlimited_monthly",
-        priceInCents: 499,
-      });
-    }
-
-    const nextState = !store.isSubscribed;
-    store.toggleSubscription(nextState);
-    Alert.alert(
-      "Subscription Updated",
-      nextState ? "Pro Mode Unlocked!" : "Subscription Cancelled.",
+  const handleRestore = async () => {
+    setLoading(true);
+    const success = await RevenueCatService.restorePurchases((premiumStatus) =>
+      store.toggleSubscription(premiumStatus),
     );
-    onClose();
+    setLoading(false);
+
+    if (success) {
+      Alert.alert(
+        "Sync Complete",
+        "Your purchase history has been restored successfully.",
+      );
+    } else {
+      Alert.alert(
+        "Restore Failed",
+        "Could not retrieve your purchase history from the App Store.",
+      );
+    }
   };
 
   return (
@@ -76,33 +108,53 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
             </View>
           )}
 
+          {loading && (
+            <ActivityIndicator
+              size="large"
+              color="#38BDF8"
+              style={styles.loader}
+            />
+          )}
+
           <Text style={styles.sectionTitle}>Token Bundles</Text>
-
-          <TouchableOpacity
-            style={styles.card}
-            onPress={() => handlePurchaseBundle(10, "$2.99")}
-          >
-            <Text style={styles.cardText}>🪙 Buy 10 Tokens</Text>
-            <Text style={styles.priceTag}>$2.99</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.card}
-            onPress={() => handlePurchaseBundle(50, "$9.99")}
-          >
-            <Text style={styles.cardText}>🪙 Buy 50 Tokens (Best Value)</Text>
-            <Text style={styles.priceTag}>$9.99</Text>
-          </TouchableOpacity>
+          {tokenOffers.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={styles.card}
+              onPress={() => handleProcessPurchase(item)}
+            >
+              <Text style={styles.cardText}>🪙 {item.title}</Text>
+              <Text style={styles.priceTag}>{item.priceLabel}</Text>
+            </TouchableOpacity>
+          ))}
 
           <Text style={styles.sectionTitle}>Unlimited Access</Text>
+          {subOffers.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={[styles.card, store.isSubscribed && styles.activeSubCard]}
+              onPress={() => handleProcessPurchase(item)}
+            >
+              <Text style={styles.cardText}>🌟 {item.title}</Text>
+              <Text style={styles.priceTag}>
+                {store.isSubscribed ? "Active" : item.priceLabel}
+              </Text>
+            </TouchableOpacity>
+          ))}
 
           <TouchableOpacity
-            style={[styles.card, store.isSubscribed && styles.activeSubCard]}
-            onPress={handleToggleSub}
+            style={{ marginTop: 12, alignItems: "center" }}
+            onPress={handleRestore}
           >
-            <Text style={styles.cardText}>🌟 Monthly Unlimited Pass</Text>
-            <Text style={styles.priceTag}>
-              {store.isSubscribed ? "Cancel" : "$4.99/mo"}
+            <Text
+              style={{
+                color: "#64748B",
+                fontSize: 13,
+                fontWeight: "600",
+                textDecorationLine: "underline",
+              }}
+            >
+              Restore Purchases
             </Text>
           </TouchableOpacity>
 
@@ -120,73 +172,78 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(15, 23, 42, 0.75)",
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#0F172A",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
     paddingBottom: 40,
+    borderWidth: 1,
+    borderColor: "#1E293B",
   },
   alertHeader: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: "#EAB308",
     padding: 16,
     borderRadius: 12,
     marginBottom: 20,
   },
   alertTitle: {
-    color: "#991B1B",
+    color: "#0F172A",
     fontWeight: "bold",
     fontSize: 16,
     marginBottom: 4,
   },
   alertSubtitle: {
-    color: "#7F1D1D",
+    color: "#1E293B",
     fontSize: 13,
   },
   sectionTitle: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "bold",
-    color: "#64748B",
+    color: "#38BDF8",
     textTransform: "uppercase",
-    letterSpacing: 0.5,
+    letterSpacing: 1,
     marginTop: 16,
     marginBottom: 8,
   },
   card: {
     flexDirection: "row",
-    justifyContent: "space-between", // ✨ FIXED: changed from 'between' to 'space-between'
+    justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: "#1E293B",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#38BDF8",
     padding: 16,
     borderRadius: 12,
     marginBottom: 10,
   },
   activeSubCard: {
-    borderColor: "#059669",
-    backgroundColor: "#ECFDF5",
+    borderColor: "#EAB308",
+    backgroundColor: "#1E293B",
   },
   cardText: {
     fontWeight: "600",
-    color: "#0F172A",
+    color: "#FFFFFF",
   },
   priceTag: {
     fontWeight: "bold",
-    color: "#2563EB",
+    color: "#38BDF8",
   },
   closeButton: {
     marginTop: 20,
     alignItems: "center",
     padding: 14,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: "#1E293B",
     borderRadius: 12,
   },
   closeText: {
     fontWeight: "600",
-    color: "#475569",
+    color: "#FFFFFF",
+  },
+  loader: {
+    marginVertical: 10,
   },
 });

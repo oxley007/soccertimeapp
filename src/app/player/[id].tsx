@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as SQLite from "expo-sqlite";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -12,7 +13,14 @@ import {
 } from "react-native";
 import { PositionChip } from "../../components/ui/PositionChip";
 import { usePlayerStore } from "../../store/usePlayerStore";
-import { FootballPosition } from "../../types/player";
+import {
+  FootballPosition,
+  HistoricalPlayerMatchStats,
+} from "../../types/player";
+import { calculateChartSegments } from "../../utils/statsHelpers";
+
+// Connect to local SQLite database file
+const db = SQLite.openDatabaseSync("team_stats.db");
 
 export default function PlayerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +39,11 @@ export default function PlayerProfileScreen() {
     null,
   );
 
+  // 🎒 Local SQLite history array hook state
+  const [sqliteHistory, setSqliteHistory] = useState<
+    HistoricalPlayerMatchStats[]
+  >([]);
+
   useEffect(() => {
     if (player) {
       setName(player.name);
@@ -43,6 +56,29 @@ export default function PlayerProfileScreen() {
         if (!combined.includes(pos)) combined.push(pos);
       });
       setSelectedPositions(combined);
+
+      // 🔄 Instantly pull player history records out from SQLite
+      try {
+        const rows = db.getAllSync(
+          "SELECT * FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
+          [player.id],
+        );
+
+        const parsedHistory: HistoricalPlayerMatchStats[] = rows.map(
+          (row: any) => ({
+            matchId: row.matchId,
+            totalTimeOnField: row.totalTimeOnField,
+            totalTimeAsSub: row.totalTimeAsSub,
+            positionBreakdown: row.positionBreakdown
+              ? JSON.parse(row.positionBreakdown)
+              : [],
+          }),
+        );
+
+        setSqliteHistory(parsedHistory);
+      } catch (error) {
+        console.error("Failed fetching records from SQLite filesystem:", error);
+      }
     }
   }, [player]);
 
@@ -62,84 +98,10 @@ export default function PlayerProfileScreen() {
   ];
 
   // 📊 HISTORICAL METRICS SUMMATION ENGINE
-  const totalMatchesCount = player.historicalStats?.length || 0;
+  const totalMatchesCount = sqliteHistory.length;
 
-  const totalMinutesPlayed = (player.historicalStats || []).reduce(
-    (accum, match) => accum + (match.totalTimeOnField || 0),
-    0,
-  );
-
-  const totalMinutesAsSub = (player.historicalStats || []).reduce(
-    (accum, match) => accum + (match.totalTimeAsSub || 0),
-    0,
-  );
-
-  // 📈 LIFETIME SEASON CHART DISTRIBUTION
-  const chartSegments = (() => {
-    const historicalData = player.historicalStats || [];
-
-    const historicalPositionMinutesMap: Record<FootballPosition, number> = {
-      Goalie: 0,
-      Defender: 0,
-      Midfielder: 0,
-      Forward: 0,
-    };
-
-    historicalData.forEach((match) => {
-      if (match.positionBreakdown) {
-        match.positionBreakdown.forEach((record) => {
-          if (historicalPositionMinutesMap[record.position] !== undefined) {
-            historicalPositionMinutesMap[record.position] +=
-              record.minutesPlayed || 0;
-          }
-        });
-      }
-    });
-
-    const totalSeasonTime = totalMinutesPlayed + totalMinutesAsSub;
-    if (totalSeasonTime === 0) {
-      return [{ label: "No Stats", percentage: 100, color: "#475569" }];
-    }
-
-    const distributions: {
-      label: string;
-      percentage: number;
-      color: string;
-    }[] = [];
-    const colorsMap: Record<FootballPosition, string> = {
-      Forward: "#EF4444",
-      Midfielder: "#3B82F6",
-      Defender: "#10B981",
-      Goalie: "#F59E0B",
-    };
-
-    positionsList.forEach((pos) => {
-      const mins = historicalPositionMinutesMap[pos];
-      if (mins > 0) {
-        const pct = Math.round((mins / totalSeasonTime) * 100);
-        if (pct > 0) {
-          distributions.push({
-            label: pos.substring(0, 3).toUpperCase(),
-            percentage: pct,
-            color: colorsMap[pos],
-          });
-        }
-      }
-    });
-
-    if (totalMinutesAsSub > 0) {
-      const subPct = Math.round((totalMinutesAsSub / totalSeasonTime) * 100);
-      if (subPct > 0) {
-        distributions.push({
-          label: "SUB",
-          percentage: subPct,
-          color: "#64748B",
-        });
-      }
-    }
-
-    return distributions;
-  })();
+  // 📈 LIFETIME SEASON CHART DISTRIBUTION RATIO USING THE SHARED UTIL
+  const chartSegments = calculateChartSegments(sqliteHistory);
 
   // ⚡ HANDLERS
   const handleTogglePosition = (pos: FootballPosition) => {
@@ -191,7 +153,6 @@ export default function PlayerProfileScreen() {
         <View style={styles.contentCardBox}>
           <Text style={styles.metricLabel}>Season Metrics Overview:</Text>
 
-          {/* Simplified Stat Row — Only Matches Count */}
           <View style={styles.statsSummaryGridRow}>
             <View style={styles.statMiniBox}>
               <Text style={styles.statNumericValueText}>

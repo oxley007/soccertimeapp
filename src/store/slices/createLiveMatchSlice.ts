@@ -1,3 +1,4 @@
+import * as SQLite from "expo-sqlite";
 import { StateCreator } from "zustand";
 import { syncMatchToFirebase } from "../../services/firebaseServices";
 import {
@@ -11,6 +12,8 @@ import {
 } from "../../types/player";
 import { updatePlayerMinutesForInterval } from "../utils/clockHelpers";
 import { getSubstitutionRecommendations } from "../utils/substitutionHelpers";
+
+const db = SQLite.openDatabaseSync("team_stats.db");
 
 export interface LiveMatchSlice {
   liveMatch: LiveMatchState;
@@ -249,36 +252,82 @@ export const createLiveMatchSlice: StateCreator<
     const currentPlayers = get().players;
     const currentTeamId = get().currentTeamId;
 
-    const updatedPlayers = currentPlayers.map((player: Player) => {
-      if (player.teamId !== currentTeamId) return player;
+    // 1️⃣ STEP ONE: Map and create the exact snapshot payload to upload to Firebase
+    const firebaseUploadPayload: Player[] = currentPlayers.map(
+      (player: Player) => {
+        if (player.teamId !== currentTeamId) return player;
 
-      const isAlreadyArchived = player.historicalStats.some(
-        (record: HistoricalPlayerMatchStats) => record.matchId === matchId,
-      );
-      if (isAlreadyArchived) {
-        return player;
+        // Create the temporary single match record
+        const newMatchRecord: HistoricalPlayerMatchStats = {
+          matchId: matchId,
+          totalTimeOnField: player.currentMatchOnFieldMinutes,
+          totalTimeAsSub: player.currentMatchAsSubMinutes,
+          positionBreakdown: [...player.currentMatchPositionRecords],
+        };
+
+        // Attach it to historicalStats for the Firebase snapshot ONLY
+        return {
+          ...player,
+          historicalStats: [newMatchRecord], // Send only this match's snapshot to this match doc
+        };
+      },
+    );
+
+    // 2️⃣ STEP TWO: Upload the accurate snapshot data to Firebase right away
+    if (userId && userId.trim().length > 0) {
+      try {
+        await syncMatchToFirebase(userId, matchId, firebaseUploadPayload);
+      } catch (error) {
+        console.error("Firebase cloud sync failed:", error);
       }
+    }
 
-      const newMatchRecord: HistoricalPlayerMatchStats = {
-        matchId: matchId,
-        totalTimeOnField: player.currentMatchOnFieldMinutes,
-        totalTimeAsSub: player.currentMatchAsSubMinutes,
-        positionBreakdown: [...player.currentMatchPositionRecords],
-      };
+    // 3️⃣ STEP THREE: Save to local SQLite hardware and clean out Zustand memory
+    const updatedStorePlayers: Player[] = currentPlayers.map(
+      (player: Player) => {
+        if (player.teamId !== currentTeamId) return player;
 
-      return {
-        ...player,
-        currentStatus: "sub" as PlayerMatchStatus,
-        currentMatchOnFieldMinutes: 0,
-        currentMatchAsSubMinutes: 0,
-        currentMatchPositionRecords: [],
-        pitchCoordinates: null,
-        historicalStats: [...player.historicalStats, newMatchRecord],
-      };
-    });
+        const totalTimeOnField = player.currentMatchOnFieldMinutes;
+        const totalTimeAsSub = player.currentMatchAsSubMinutes;
+        const positionBreakdownStr = JSON.stringify(
+          player.currentMatchPositionRecords,
+        );
 
-    set(() => ({
-      players: updatedPlayers,
+        // Save stats locally on the phone hardware instantly
+        try {
+          db.runSync(
+            `INSERT INTO player_match_history 
+            (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown) 
+            VALUES (?, ?, ?, ?, ?);`,
+            [
+              matchId,
+              player.id,
+              totalTimeOnField,
+              totalTimeAsSub,
+              positionBreakdownStr,
+            ],
+          );
+        } catch (e) {
+          console.error("Failed writing player stats to SQLite:", e);
+        }
+
+        // Reset metrics to clean operational states for the active store
+        return {
+          ...player,
+          currentStatus: "sub" as PlayerMatchStatus,
+          currentMatchOnFieldMinutes: 0,
+          currentMatchAsSubMinutes: 0,
+          currentMatchPositionRecords: [] as PositionPlaytimeRecord[],
+          pitchCoordinates: null,
+          historicalStats: [] as HistoricalPlayerMatchStats[], // Keep Zustand store memory footprint empty
+        };
+      },
+    );
+
+    // 4️⃣ STEP FOUR: Safely update the store state
+    set((state) => ({
+      ...state,
+      players: updatedStorePlayers,
       liveMatch: {
         activeMatchId: null,
         isActive: false,
@@ -288,16 +337,39 @@ export const createLiveMatchSlice: StateCreator<
         intermissionElapsedSeconds: 0,
       },
     }));
+  },
 
-    if (userId && userId.trim().length > 0) {
-      try {
-        await syncMatchToFirebase(userId, matchId, updatedPlayers);
-      } catch (error) {
-        console.error(
-          "Firebase cloud sync failed, fallback to local storage layer:",
-          error,
-        );
-      }
-    }
+  resetPlaygroundWithoutSaving: () => {
+    const currentPlayers = get().players;
+    const currentTeamId = get().currentTeamId;
+
+    // 1️⃣ Reset player metrics directly in memory
+    const resetStorePlayers: Player[] = currentPlayers.map((player: Player) => {
+      if (player.teamId !== currentTeamId) return player;
+
+      return {
+        ...player,
+        currentStatus: "sub" as PlayerMatchStatus,
+        currentMatchOnFieldMinutes: 0,
+        currentMatchAsSubMinutes: 0,
+        currentMatchPositionRecords: [] as PositionPlaytimeRecord[],
+        pitchCoordinates: null,
+        historicalStats: [] as HistoricalPlayerMatchStats[],
+      };
+    });
+
+    // 2️⃣ Wipe out match state instantly
+    set((state) => ({
+      ...state,
+      players: resetStorePlayers,
+      liveMatch: {
+        activeMatchId: null,
+        isActive: false,
+        elapsedSeconds: 0,
+        currentPeriod: 1,
+        intermissionActive: false,
+        intermissionElapsedSeconds: 0,
+      },
+    }));
   },
 });

@@ -103,3 +103,72 @@ jest.mock(
   }),
   { virtual: true },
 );
+
+// Add this to the bottom of src/jest.setup.ts
+jest.mock("react-native-purchases", () => {
+  return {
+    __esModule: true,
+    default: {
+      configure: jest.fn(),
+      getOfferings: jest.fn(() =>
+        Promise.resolve({
+          current: {
+            availablePackages: [
+              {
+                identifier: "rc.monthly",
+                packageType: "MONTHLY",
+                product: { identifier: "sub_monthly", priceString: "$4.99" },
+              },
+              {
+                identifier: "bundle_10",
+                packageType: "CUSTOM",
+                product: { identifier: "tokens_10", priceString: "$2.99" },
+              },
+              {
+                identifier: "bundle_50",
+                packageType: "CUSTOM",
+                product: { identifier: "tokens_50", priceString: "$9.99" },
+              },
+            ],
+          },
+        }),
+      ),
+      purchasePackage: jest.fn((rcPackage) =>
+        Promise.resolve({
+          customerInfo: {
+            entitlements: {
+              active:
+                rcPackage.identifier === "rc.monthly"
+                  ? { premium_access: { isActive: true } }
+                  : {},
+            },
+          },
+        }),
+      ),
+      getCustomerInfo: jest.fn(() =>
+        Promise.resolve({ entitlements: { active: {} } }),
+      ),
+      addCustomerInfoUpdateListener: jest.fn(() => jest.fn()),
+    },
+    LOG_LEVEL: { VERBOSE: 0, DEBUG: 1, INFO: 2, WARN: 3, ERROR: 4 },
+  };
+});
+
+// --- 6. Mock Expo SQLite Native Layer with Global Spy Hooks ---
+const mockRunSync = jest.fn(() => ({ lastInsertRowId: 1, changes: 1 }));
+const mockGetAllSync = jest.fn(() => []);
+
+jest.mock("expo-sqlite", () => {
+  return {
+    openDatabaseSync: jest.fn(() => ({
+      execSync: jest.fn(),
+      runSync: mockRunSync, // 👈 Attached to global reference
+      getAllSync: mockGetAllSync, // 👈 Attached to global reference
+      getFirstSync: jest.fn(() => null),
+    })),
+  };
+});
+
+// Expose these mocks globally so individual test files can inspect them easily
+(global as any).__sqliteRunSyncMock = mockRunSync;
+(global as any).__sqliteGetAllSyncMock = mockGetAllSync;

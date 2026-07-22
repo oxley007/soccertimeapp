@@ -10,7 +10,8 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.4dot6.soccertimeapp",
-      "googleServicesFile": "./GoogleService-Info.plist"
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "assets": ["./Products.storekit"]
     },
     "android": {
       "package": "com.soccertimeapp",

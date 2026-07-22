@@ -1,3 +1,5 @@
+// src/types/analytics.ts
+
 export type GrowthEventName =
   | "SCREEN_VIEW"
   | "ROTATION_SUGGESTION_REQUESTED"
@@ -15,7 +17,8 @@ export interface GrowthEventPayloads {
     tokenBalanceRemaining: number;
   };
   MONETISATION_INTERCEPT_SHOWN: {
-    interceptTriggerReason: "zero_balance";
+    // 🌟 Added "user_browse" to support manual entry into the storefront settings panel
+    interceptTriggerReason: "zero_balance" | "user_browse";
   };
   TOKEN_PURCHASE_ATTEMPTED: {
     tierId: "bundle_10" | "bundle_50" | "unlimited_monthly";

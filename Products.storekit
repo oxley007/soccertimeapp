@@ -1,0 +1,74 @@
+{
+  "identifier": "NextSubStorefront",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayVersion": 1,
+      "familyShareable": false,
+      "internalID": "tokens_ten_pack_id",
+      "localizations": [
+        {
+          "description": "Get 10 text generation tokens",
+          "displayName": "10 Pack Tokens NextSub",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "tokens_ten_pack",
+      "referenceName": "10 Pack Tokens NextSub",
+      "type": "Consumable"
+    },
+    {
+      "displayVersion": 1,
+      "familyShareable": false,
+      "internalID": "tokens_fifty_pack_id",
+      "localizations": [
+        {
+          "description": "Get 50 text generation tokens",
+          "displayName": "50 Pack Tokens NextSub",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "tokens_fifty_pack",
+      "referenceName": "50 Pack Tokens NextSub",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_storeKitErrorsEnabled": false
+  },
+  "subscriptionGroups": [
+    {
+      "id": "PremiumTiersGroup",
+      "localizations": [],
+      "name": "PremiumTiers",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayVersion": 1,
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "pro_monthly_indv_id",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Unlimited NextSub Monthly Pass",
+              "displayName": "Monthly Subs NextSub",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "pro_monthly_indv",
+          "recurrencePeriod": "P1M",
+          "referenceName": "Monthly Subs NextSub",
+          "subscriptionPeriod": "P1M",
+          "type": "AutoRenewable"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
