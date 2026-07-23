@@ -11,7 +11,6 @@ import {
   SubstitutionRecommendation,
 } from "../../types/player";
 import { updatePlayerMinutesForInterval } from "../utils/clockHelpers";
-import { getSubstitutionRecommendations } from "../utils/substitutionHelpers";
 
 const db = SQLite.openDatabaseSync("team_stats.db");
 
@@ -36,6 +35,9 @@ export interface LiveMatchSlice {
   startLiveMatchClock: () => void;
   completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
   resetStore: () => void;
+  updateMatchScore: (homeDelta: number, awayDelta: number) => void;
+  // 👉 ADD THIS LINE TO CLEAR THE COMPILATION ERROR
+  resetPlaygroundWithoutSaving: () => void;
 }
 
 export const createLiveMatchSlice: StateCreator<
@@ -51,23 +53,62 @@ export const createLiveMatchSlice: StateCreator<
     currentPeriod: 1,
     intermissionActive: false,
     intermissionElapsedSeconds: 0,
+    homeScore: 0,
+    awayScore: 0,
+    lastTimestamp: null,
+  },
+
+  updateMatchScore: (homeDelta, awayDelta) => {
+    set((state: any) => ({
+      liveMatch: {
+        ...state.liveMatch,
+        homeScore: Math.max(0, state.liveMatch.homeScore + homeDelta),
+        awayScore: Math.max(0, state.liveMatch.awayScore + awayDelta),
+      },
+    }));
+  },
+
+  startLiveMatchClock: () => {
+    set((state: any) => {
+      const currentId = state.liveMatch.activeMatchId;
+      const assignedId =
+        currentId ||
+        `match-uid-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`;
+
+      return {
+        liveMatch: {
+          ...state.liveMatch,
+          activeMatchId: assignedId,
+          isActive: true,
+          intermissionActive: false,
+          lastTimestamp: Date.now(),
+        },
+      };
+    });
   },
 
   pauseLiveMatchClock: () => {
     set((state: any) => ({
-      liveMatch: { ...state.liveMatch, isActive: false },
+      liveMatch: {
+        ...state.liveMatch,
+        isActive: false,
+        lastTimestamp: null,
+      },
     }));
   },
 
-  // Inside src/store/slices/createLiveMatchSlice.ts
-
   tickLiveMatchClock: (secondsDelta) => {
     let requestVibration = false;
-    const { matchConfig, liveMatch, currentTeamId } = get();
+    const { matchConfig, currentTeamId } = get();
     const halfTimeSeconds = (matchConfig.matchDuration / 2) * 60;
+    const totalTargetSeconds = matchConfig.matchDuration * 60;
+    const nowEpoch = Date.now();
 
-    if (liveMatch.intermissionActive) {
-      const prevIntermission = liveMatch.intermissionElapsedSeconds;
+    // Pull standard snapshot value to safely evaluate current state paths
+    const liveMatchSnapshot = get().liveMatch;
+
+    if (liveMatchSnapshot.intermissionActive) {
+      const prevIntermission = liveMatchSnapshot.intermissionElapsedSeconds;
       const nextIntermission = prevIntermission + secondsDelta;
 
       const prevCheckpoints = Math.floor(prevIntermission / 300);
@@ -80,14 +121,33 @@ export const createLiveMatchSlice: StateCreator<
         liveMatch: {
           ...state.liveMatch,
           intermissionElapsedSeconds: nextIntermission,
+          lastTimestamp: state.liveMatch.isActive ? nowEpoch : null,
         },
       }));
       return { requestVibration };
     }
-    const nextElapsedSeconds = liveMatch.elapsedSeconds + secondsDelta;
+
+    const currentElapsed = liveMatchSnapshot.elapsedSeconds;
+    let nextElapsedSeconds = currentElapsed + secondsDelta;
+
+    if (nextElapsedSeconds >= totalTargetSeconds) {
+      nextElapsedSeconds = totalTargetSeconds;
+    }
+
+    let tempElapsed = currentElapsed;
+    for (let step = 1; step <= secondsDelta; step++) {
+      tempElapsed += 1;
+      if (tempElapsed > totalTargetSeconds) break;
+
+      if (tempElapsed > 0 && tempElapsed % 60 === 0) {
+        set((state: any) => ({
+          players: updatePlayerMinutesForInterval(state.players, currentTeamId),
+        }));
+      }
+    }
 
     if (
-      liveMatch.currentPeriod === 1 &&
+      liveMatchSnapshot.currentPeriod === 1 &&
       nextElapsedSeconds >= halfTimeSeconds
     ) {
       set((state: any) => ({
@@ -98,20 +158,18 @@ export const createLiveMatchSlice: StateCreator<
           currentPeriod: 2,
           intermissionActive: true,
           intermissionElapsedSeconds: 0,
+          lastTimestamp: null,
         },
       }));
       return { requestVibration: false };
     }
 
-    // Pure helper updates player minutes when a full minute ticks past
-    if (nextElapsedSeconds > 0 && nextElapsedSeconds % 60 === 0) {
-      set((state: any) => ({
-        players: updatePlayerMinutesForInterval(state.players, currentTeamId),
-      }));
-    }
-
     set((state: any) => ({
-      liveMatch: { ...state.liveMatch, elapsedSeconds: nextElapsedSeconds },
+      liveMatch: {
+        ...state.liveMatch,
+        elapsedSeconds: nextElapsedSeconds,
+        lastTimestamp: state.liveMatch.isActive ? nowEpoch : null,
+      },
     }));
 
     return { requestVibration };
@@ -119,9 +177,12 @@ export const createLiveMatchSlice: StateCreator<
 
   calculateSubstitutionRecommendations: () => {
     const { players, currentTeamId, matchConfig } = get();
-    const suggestedSize = get().suggestedSubGroupSize();
+    // Assuming suggestedSubGroupSize exists on store context
+    const suggestedSize = (get() as any).suggestedSubGroupSize();
+    const {
+      getSubstitutionRecommendations,
+    } = require("../utils/substitutionHelpers");
 
-    // Delegate tracking work to the pure utility function
     return getSubstitutionRecommendations({
       players,
       currentTeamId,
@@ -199,30 +260,12 @@ export const createLiveMatchSlice: StateCreator<
   },
 
   requestPaidSubstitutionRecommendation: () => {
-    const didDeduct = get().deductToken();
+    const didDeduct = (get() as any).deductToken();
     if (!didDeduct) {
       return { success: false, data: null };
     }
     const recommendation = get().calculateSubstitutionRecommendations();
     return { success: true, data: recommendation };
-  },
-
-  startLiveMatchClock: () => {
-    set((state: any) => {
-      const currentId = state.liveMatch.activeMatchId;
-      const assignedId =
-        currentId ||
-        `match-uid-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`;
-
-      return {
-        liveMatch: {
-          ...state.liveMatch,
-          activeMatchId: assignedId,
-          isActive: true,
-          intermissionActive: false,
-        },
-      };
-    });
   },
 
   resetStore: () =>
@@ -245,6 +288,9 @@ export const createLiveMatchSlice: StateCreator<
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        homeScore: 0,
+        awayScore: 0,
+        lastTimestamp: null,
       },
     }),
 
@@ -252,12 +298,15 @@ export const createLiveMatchSlice: StateCreator<
     const currentPlayers = get().players;
     const currentTeamId = get().currentTeamId;
 
-    // 1️⃣ STEP ONE: Map and create the exact snapshot payload to upload to Firebase
-    const firebaseUploadPayload: Player[] = currentPlayers.map(
-      (player: Player) => {
-        if (player.teamId !== currentTeamId) return player;
+    // 👉 Capture the active game score values from your store before they are wiped
+    const finalHomeScore = get().liveMatch.homeScore ?? 0;
+    const finalAwayScore = get().liveMatch.awayScore ?? 0;
 
-        // Create the temporary single match record
+    const firebaseUploadPayload: Player[] = currentPlayers
+      .filter(
+        (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
+      )
+      .map((player: Player) => {
         const newMatchRecord: HistoricalPlayerMatchStats = {
           matchId: matchId,
           totalTimeOnField: player.currentMatchOnFieldMinutes,
@@ -265,53 +314,79 @@ export const createLiveMatchSlice: StateCreator<
           positionBreakdown: [...player.currentMatchPositionRecords],
         };
 
-        // Attach it to historicalStats for the Firebase snapshot ONLY
         return {
           ...player,
-          historicalStats: [newMatchRecord], // Send only this match's snapshot to this match doc
+          historicalStats: [newMatchRecord],
         };
-      },
-    );
+      });
 
-    // 2️⃣ STEP TWO: Upload the accurate snapshot data to Firebase right away
-    if (userId && userId.trim().length > 0) {
+    if (
+      userId &&
+      userId.trim().length > 0 &&
+      firebaseUploadPayload.length > 0
+    ) {
       try {
-        await syncMatchToFirebase(userId, matchId, firebaseUploadPayload);
+        // 👉 Pass the final scores directly into our upgraded Firebase service function
+        await syncMatchToFirebase(
+          userId,
+          matchId,
+          firebaseUploadPayload,
+          finalHomeScore,
+          finalAwayScore,
+        );
       } catch (error) {
         console.error("Firebase cloud sync failed:", error);
       }
     }
 
-    // 3️⃣ STEP THREE: Save to local SQLite hardware and clean out Zustand memory
+    // 👉 SCHEMA MIGRATION: Non-destructively add score fields to the local database table schema if missing
+    try {
+      db.runSync(
+        `ALTER TABLE player_match_history ADD COLUMN homeScore INTEGER DEFAULT 0;`,
+      );
+    } catch (_) {
+      // Table column already exists or migration step skipped safely
+    }
+    try {
+      db.runSync(
+        `ALTER TABLE player_match_history ADD COLUMN awayScore INTEGER DEFAULT 0;`,
+      );
+    } catch (_) {
+      // Table column already exists or migration step skipped safely
+    }
+
     const updatedStorePlayers: Player[] = currentPlayers.map(
       (player: Player) => {
         if (player.teamId !== currentTeamId) return player;
 
-        const totalTimeOnField = player.currentMatchOnFieldMinutes;
-        const totalTimeAsSub = player.currentMatchAsSubMinutes;
-        const positionBreakdownStr = JSON.stringify(
-          player.currentMatchPositionRecords,
-        );
-
-        // Save stats locally on the phone hardware instantly
-        try {
-          db.runSync(
-            `INSERT INTO player_match_history 
-            (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown) 
-            VALUES (?, ?, ?, ?, ?);`,
-            [
-              matchId,
-              player.id,
-              totalTimeOnField,
-              totalTimeAsSub,
-              positionBreakdownStr,
-            ],
+        if (player.isAttending === true) {
+          const totalTimeOnField = player.currentMatchOnFieldMinutes;
+          const totalTimeAsSub = player.currentMatchAsSubMinutes;
+          const positionBreakdownStr = JSON.stringify(
+            player.currentMatchPositionRecords,
           );
-        } catch (e) {
-          console.error("Failed writing player stats to SQLite:", e);
+
+          try {
+            // 👉 UPDATED SQL QUERY: Store the historical homeScore and awayScore parameters alongside player metrics
+            db.runSync(
+              `INSERT INTO player_match_history 
+                (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown, homeScore, awayScore) 
+                VALUES (?, ?, ?, ?, ?, ?, ?);`,
+              [
+                matchId,
+                player.id,
+                totalTimeOnField,
+                totalTimeAsSub,
+                positionBreakdownStr,
+                finalHomeScore,
+                finalAwayScore,
+              ],
+            );
+          } catch (e) {
+            console.error("Failed writing player stats to SQLite:", e);
+          }
         }
 
-        // Reset metrics to clean operational states for the active store
         return {
           ...player,
           currentStatus: "sub" as PlayerMatchStatus,
@@ -319,12 +394,11 @@ export const createLiveMatchSlice: StateCreator<
           currentMatchAsSubMinutes: 0,
           currentMatchPositionRecords: [] as PositionPlaytimeRecord[],
           pitchCoordinates: null,
-          historicalStats: [] as HistoricalPlayerMatchStats[], // Keep Zustand store memory footprint empty
+          historicalStats: [] as HistoricalPlayerMatchStats[],
         };
       },
     );
 
-    // 4️⃣ STEP FOUR: Safely update the store state
     set((state) => ({
       ...state,
       players: updatedStorePlayers,
@@ -335,6 +409,9 @@ export const createLiveMatchSlice: StateCreator<
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        homeScore: 0,
+        awayScore: 0,
+        lastTimestamp: null,
       },
     }));
   },
@@ -343,7 +420,6 @@ export const createLiveMatchSlice: StateCreator<
     const currentPlayers = get().players;
     const currentTeamId = get().currentTeamId;
 
-    // 1️⃣ Reset player metrics directly in memory
     const resetStorePlayers: Player[] = currentPlayers.map((player: Player) => {
       if (player.teamId !== currentTeamId) return player;
 
@@ -358,7 +434,6 @@ export const createLiveMatchSlice: StateCreator<
       };
     });
 
-    // 2️⃣ Wipe out match state instantly
     set((state) => ({
       ...state,
       players: resetStorePlayers,
@@ -369,6 +444,9 @@ export const createLiveMatchSlice: StateCreator<
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        homeScore: 0,
+        awayScore: 0,
+        lastTimestamp: null,
       },
     }));
   },

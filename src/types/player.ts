@@ -70,6 +70,9 @@ export interface LiveMatchState {
   currentPeriod: number; // 1st half = 1, 2nd half = 2
   intermissionActive: boolean;
   intermissionElapsedSeconds: number;
+  homeScore: number;
+  awayScore: number;
+  lastTimestamp: number | null;
 }
 
 export interface SubstitutionRecommendation {
@@ -143,4 +146,5 @@ export interface PlayerStoreState {
 
   completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
   resetPlaygroundWithoutSaving: () => void;
+  updateMatchScore: (homeDelta: number, awayDelta: number) => void;
 }

@@ -213,3 +213,109 @@ describe("NextSub Live Match Engine & Tactical Clocks (TDD)", () => {
     });
   });
 });
+
+describe("Scoreboard State Actions & Retention", () => {
+  it("should allow incrementing and decrementing team scores independently without passing below zero", () => {
+    const store = usePlayerStore.getState();
+
+    // Initial score states must be zeroed out
+    expect(store.liveMatch.homeScore).toBe(0);
+    expect(store.liveMatch.awayScore).toBe(0);
+
+    // Increment scores
+    store.updateMatchScore(2, 1);
+    expect(usePlayerStore.getState().liveMatch.homeScore).toBe(2);
+    expect(usePlayerStore.getState().liveMatch.awayScore).toBe(1);
+
+    // Decrement safely (avoid negative outputs)
+    store.updateMatchScore(-5, -1);
+    expect(usePlayerStore.getState().liveMatch.homeScore).toBe(0);
+    expect(usePlayerStore.getState().liveMatch.awayScore).toBe(0);
+  });
+});
+
+describe("Background Real-Time Temporal Catch-Up Engine", () => {
+  it("should backfill minutes accurately in a single batch pass if a multi-minute jump happens while active", () => {
+    const store = usePlayerStore.getState();
+    const teamId = store.currentTeamId!;
+
+    store.addPlayer({
+      teamId,
+      name: "Charlie",
+      jerseyNumber: "7",
+      primaryPosition: "Midfielder",
+      secondaryPositions: [],
+      pitchCoordinates: null,
+    });
+
+    const player = usePlayerStore
+      .getState()
+      .players.find((p) => p.name === "Charlie")!;
+    store.assignPlayerToCoordinate(player.id, {
+      row: "Midfielder",
+      colIndex: 2,
+    });
+
+    store.startLiveMatchClock();
+
+    // Simulate app re-entry scenario by executing a multi-minute leap (e.g. 5 minutes or 300 seconds delta)
+    store.tickLiveMatchClock(300);
+
+    const updatedPlayer = usePlayerStore
+      .getState()
+      .players.find((p) => p.id === player.id)!;
+
+    // Player minutes tracking must have caught up accurately
+    expect(usePlayerStore.getState().liveMatch.elapsedSeconds).toBe(300);
+    expect(updatedPlayer.currentMatchOnFieldMinutes).toBe(5);
+  });
+
+  it("should stop processing player minutes and lock values when hit by a full-time clock constraint ceiling", () => {
+    const store = usePlayerStore.getState();
+    const teamId = store.currentTeamId!;
+    store.updateMatchConfig({ matchDuration: 10 }); // 10 minute match = 600 seconds total (300s halves)
+
+    store.addPlayer({
+      teamId,
+      name: "Dave",
+      jerseyNumber: "8",
+      primaryPosition: "Midfielder",
+      secondaryPositions: [],
+      pitchCoordinates: null,
+    });
+
+    const player = usePlayerStore
+      .getState()
+      .players.find((p) => p.name === "Dave")!;
+    store.assignPlayerToCoordinate(player.id, {
+      row: "Midfielder",
+      colIndex: 2,
+    });
+
+    // 1️⃣ Run through the first half and hit the halftime pause point
+    store.startLiveMatchClock();
+    store.tickLiveMatchClock(300);
+
+    // 2️⃣ Simulate the coach resuming the game for the second half
+    usePlayerStore.setState((state: any) => ({
+      liveMatch: {
+        ...state.liveMatch,
+        isActive: true,
+        intermissionActive: false,
+        currentPeriod: 2,
+        lastTimestamp: Date.now(),
+      },
+    }));
+
+    // 3️⃣ Trigger a time leap that overshoots the remaining 300 seconds of play (e.g. 600 seconds delta)
+    store.tickLiveMatchClock(600);
+
+    const updatedPlayer = usePlayerStore
+      .getState()
+      .players.find((p) => p.id === player.id)!;
+
+    // Values must cleanly lock down right at the match duration limits
+    expect(usePlayerStore.getState().liveMatch.elapsedSeconds).toBe(600);
+    expect(updatedPlayer.currentMatchOnFieldMinutes).toBe(10);
+  });
+});

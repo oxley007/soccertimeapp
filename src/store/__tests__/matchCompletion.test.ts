@@ -1,4 +1,4 @@
-import * as SQLite from "expo-sqlite"; // 👈 Import SQLite to spy on local storage calls
+import * as SQLite from "expo-sqlite";
 import * as firebaseServices from "../../services/firebaseServices";
 import { usePlayerStore } from "../usePlayerStore";
 
@@ -9,7 +9,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
   beforeEach(() => {
     jest.clearAllMocks();
     if ((global as any).__sqliteRunSyncMock) {
-      (global as any).__sqliteRunSyncMock.mockClear(); // 👈 Reset database call counters completely
+      (global as any).__sqliteRunSyncMock.mockClear();
     }
     usePlayerStore.getState().resetStore();
     usePlayerStore.getState().addTeam("U12 Thunder");
@@ -36,7 +36,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
     const playerBefore = usePlayerStore.getState().players[0];
     expect(playerBefore.historicalStats.length).toBe(0);
 
-    // Explicitly update match accumulation tracking indicators to simulate match duration
+    // Explicitly update match accumulation tracking indicators to simulate match duration & scores
     usePlayerStore.setState({
       liveMatch: {
         activeMatchId: "mock-active-game-id",
@@ -45,6 +45,10 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
         currentPeriod: 2,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        // 👉 SEED SCOREBOARD VALUES FOR THE PERSISTENCE ENGINE TEST
+        homeScore: 3,
+        awayScore: 1,
+        lastTimestamp: Date.now(),
       },
       players: usePlayerStore.getState().players.map((p) => ({
         ...p,
@@ -63,7 +67,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
       .spyOn(firebaseServices, "syncMatchToFirebase")
       .mockImplementation(() => Promise.resolve());
 
-    // Spy on our new high-performance SQLite layer inside jest.setup
+    // Spy on our high-performance SQLite layer inside jest.setup
     const dbMock = SQLite.openDatabaseSync("team_stats.db");
     const sqliteSpy = jest.spyOn(dbMock, "runSync");
 
@@ -77,27 +81,54 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
     const playerAfter = playersAfter.find((p) => p.name === "Jordan")!;
     expect(playerAfter.historicalStats.length).toBe(0);
 
-    // 🎒 Verification 2: Verify the record was successfully saved locally via global reference tracking!
+    // 🎒 Verification 2: Verify the migration macros and record scores saved locally via reference tracking
     const globalSqliteSpy = (global as any).__sqliteRunSyncMock;
+
+    // Assert migration checks occurred
     expect(globalSqliteSpy).toHaveBeenCalledWith(
-      expect.stringContaining("INSERT INTO player_match_history"),
-      expect.arrayContaining([testMatchId, playerAfter.id, 35, 5]),
+      expect.stringContaining(
+        "ALTER TABLE player_match_history ADD COLUMN homeScore",
+      ),
+    );
+    expect(globalSqliteSpy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "ALTER TABLE player_match_history ADD COLUMN awayScore",
+      ),
     );
 
-    // Verification 3: Check remote cloud snapshot synchronization trigger firing
+    // Assert insert query captures your final 3-1 homeScore and awayScore arguments
+    expect(globalSqliteSpy).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO player_match_history"),
+      expect.arrayContaining([
+        testMatchId,
+        playerAfter.id,
+        35,
+        5,
+        expect.any(String),
+        3,
+        1,
+      ]),
+    );
+
+    // Verification 3: Check remote cloud snapshot synchronization trigger firing with score parameters
     expect(syncSpy).toHaveBeenCalledTimes(1);
     expect(syncSpy).toHaveBeenCalledWith(
       testUserId,
       testMatchId,
       expect.any(Array),
+      3, // 👉 Verifies homeScore param pass-through
+      1, // 👉 Verifies awayScore param pass-through
     );
 
-    // Verification 4: Verify the Live Clock Engine parameters have undergone soft reset
+    // Verification 4: Verify the Live Clock Engine parameters have undergone soft reset (including scoreboard parameters)
     const liveMatchAfter = usePlayerStore.getState().liveMatch;
     expect(liveMatchAfter.isActive).toBe(false);
     expect(liveMatchAfter.elapsedSeconds).toBe(0);
     expect(liveMatchAfter.currentPeriod).toBe(1);
     expect(liveMatchAfter.intermissionActive).toBe(false);
+    expect(liveMatchAfter.homeScore).toBe(0);
+    expect(liveMatchAfter.awayScore).toBe(0);
+    expect(liveMatchAfter.lastTimestamp).toBeNull();
 
     // Verification 5: Verify active sandbox field positions are cleared
     expect(playerAfter.pitchCoordinates).toBeNull();
@@ -129,7 +160,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
       pitchCoordinates: { row: "Forward", colIndex: 2 },
     });
 
-    // Simulate an ongoing, mid-game state with active accumulation tracking data
+    // Simulate an ongoing, mid-game state with active score data
     usePlayerStore.setState({
       liveMatch: {
         activeMatchId: "mock-active-game-id",
@@ -138,6 +169,9 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        homeScore: 1,
+        awayScore: 0,
+        lastTimestamp: Date.now(),
       },
       players: usePlayerStore.getState().players.map((p) => ({
         ...p,
@@ -165,7 +199,7 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
     expect(playerAfter.historicalStats.length).toBe(0);
 
     // Verification 2: Guarantee Firebase cloud synchronization was NEVER triggered
-    expect(syncSpy).not.toHaveBeenCalled(); // ✅ FIXED: Passes cleanly due to global mock clearing!
+    expect(syncSpy).not.toHaveBeenCalled();
 
     // Verification 3: Verify the Live Clock Engine has undergone a full reset
     const liveMatchAfter = usePlayerStore.getState().liveMatch;
@@ -173,6 +207,9 @@ describe("NextSub Store Engine: Match Completion & Post-Game Handover Flow (TDD)
     expect(liveMatchAfter.elapsedSeconds).toBe(0);
     expect(liveMatchAfter.currentPeriod).toBe(1);
     expect(liveMatchAfter.activeMatchId).toBeNull();
+    expect(liveMatchAfter.homeScore).toBe(0);
+    expect(liveMatchAfter.awayScore).toBe(0);
+    expect(liveMatchAfter.lastTimestamp).toBeNull();
 
     // Verification 4: Verify playground active fields are safely wiped back to "sub"
     expect(playerAfter.pitchCoordinates).toBeNull();

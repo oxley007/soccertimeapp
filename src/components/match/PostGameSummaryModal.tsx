@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { usePlayerStore } from "../../store/usePlayerStore";
 import { Player } from "../../types/player";
 
 interface PostGameSummaryModalProps {
@@ -19,6 +20,18 @@ export function PostGameSummaryModal({
   activeTeamPlayers,
   onFinalizeHandover,
 }: PostGameSummaryModalProps) {
+  // 👉 Select global match scorecard state values
+  const homeScore = usePlayerStore((state) => state.liveMatch.homeScore ?? 0);
+  const awayScore = usePlayerStore((state) => state.liveMatch.awayScore ?? 0);
+  const teams = usePlayerStore((state) => state.teams);
+  const currentTeamId = usePlayerStore((state) => state.currentTeamId);
+
+  // 👉 Derive team name initials for crisp scoreboard presentation
+  const activeTeamName =
+    teams.find((t) => t.id === currentTeamId)?.name || "Home";
+  const homeInitials = activeTeamName.substring(0, 3).toUpperCase();
+  const awayInitials = "AVN";
+
   return (
     <Modal visible={visible} animationType="slide" transparent={true}>
       <View style={styles.modalBlurOverlayContainer}>
@@ -29,6 +42,18 @@ export function PostGameSummaryModal({
           <Text style={styles.summaryModalSubTitle}>
             Individual Minutes Played & Positions Breakdown
           </Text>
+
+          {/* 👉 NEW: Final Match Score Header Component View */}
+          <View style={styles.finalScoreContainer}>
+            <Text style={styles.finalScoreHeading}>FINAL SCORE</Text>
+            <View style={styles.finalScoreRow}>
+              <View style={styles.finalScoreBadge}>
+                <Text style={styles.finalScoreText}>
+                  {homeInitials} {homeScore} - {awayScore} {awayInitials}
+                </Text>
+              </View>
+            </View>
+          </View>
 
           <ScrollView style={styles.summaryStatsListScroll}>
             {activeTeamPlayers.map((player) => (
@@ -97,7 +122,42 @@ const styles = StyleSheet.create({
     color: "#94A3B8",
     fontSize: 11,
     marginTop: 2,
+    marginBottom: 12,
+  },
+  finalScoreContainer: {
+    backgroundColor: "#0F172A",
+    borderWidth: 1,
+    borderColor: "#334155",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: "center",
     marginBottom: 16,
+  },
+  finalScoreHeading: {
+    color: "#64748B",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginBottom: 4,
+  },
+  finalScoreRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  finalScoreBadge: {
+    backgroundColor: "#1E293B",
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#475569",
+  },
+  finalScoreText: {
+    color: "#EAB308", // High-Contrast Yellow token style layout
+    fontSize: 16,
+    fontWeight: "900",
+    letterSpacing: 0.5,
   },
   summaryStatsListScroll: {
     flexGrow: 0,

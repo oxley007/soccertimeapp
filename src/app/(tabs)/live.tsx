@@ -78,7 +78,11 @@ export default function LiveMatchCenterScreen() {
   );
 
   const activeTeamPlayers = useMemo(
-    () => allPlayers.filter((p) => p.teamId === currentTeamId),
+    // Fix Defect 3: Force attendance filter flag to isolate active match rosters
+    () =>
+      allPlayers.filter(
+        (p) => p.teamId === currentTeamId && p.isAttending === true,
+      ),
     [allPlayers, currentTeamId],
   );
 

@@ -5,7 +5,9 @@ export const updatePlayerMinutesForInterval = (
   currentTeamId: string | null,
 ): Player[] => {
   return players.map((player: Player) => {
-    if (player.teamId !== currentTeamId) return player;
+    // Fix Defect 3: Skip minute calculations entirely for absent players
+    if (player.teamId !== currentTeamId || player.isAttending === false)
+      return player;
 
     if (player.currentStatus === "onField") {
       let updatedRecords = [...player.currentMatchPositionRecords];

@@ -29,13 +29,14 @@ export const getSubstitutionRecommendations = ({
 
   if (onFieldPlayers.length === 0 || subPlayers.length === 0) return [];
 
+  // Fix Defect 2: Evaluate coordinates rather than long-term preference roles
   if (!matchConfig.includeGoalie) {
     onFieldPlayers = onFieldPlayers.filter(
-      (p: Player) =>
-        p.pitchCoordinates?.row !== "Goalie" && p.primaryPosition !== "Goalie",
+      (p: Player) => p.pitchCoordinates?.row !== "Goalie",
     );
     subPlayers = subPlayers.filter(
-      (p: Player) => p.primaryPosition !== "Goalie",
+      (p: Player) =>
+        p.primaryPosition !== "Goalie" || p.secondaryPositions.length > 0,
     );
   }
 

@@ -13,7 +13,6 @@ import { createRosterSlice } from "./slices/createRosterSlice";
 export const usePlayerStore = create<PlayerStoreState>()(
   persist(
     (set, get, store) => ({
-      // --- Composed Modular Slices ---
       ...createMonetisationSlice(set, get, store),
       ...createRosterSlice(set, get, store),
       ...createMatchConfigSlice(set, get, store),
@@ -29,7 +28,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
         matchConfig: state.matchConfig,
         tokens: state.tokens,
         isSubscribed: state.isSubscribed,
+        // 👉 Whitelist the match clock parameters and scores for persistence
+        liveMatch: state.liveMatch,
       }),
+      // 👉 Force the game clock to pause safely upon a cold restart
+      onRehydrateStorage: () => (state) => {
+        if (state && state.liveMatch) {
+          state.liveMatch.isActive = false;
+        }
+      },
     },
   ),
 );

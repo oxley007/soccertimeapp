@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { usePlayerStore } from "../../store/usePlayerStore";
 import { LiveMatchState, MatchConfig } from "../../types/player";
 import { formatSecondsToMinutes } from "../../utils/timeFormatter";
 
@@ -15,7 +16,6 @@ interface SubWindowChipProps {
   intermissionActive: boolean;
 }
 
-// 💡 Optimization 1: Move child component declaration above the parent caller for strict top-down safety
 const SubWindowChip = memo(
   ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
     const isBreakBadge = windowStr === "Sub at HT Break";
@@ -65,24 +65,26 @@ export function LiveMatchHeader({
   rotationInterval,
   onTogglePlayPause,
 }: LiveMatchHeaderProps) {
-  const [homeScore, setHomeScore] = useState(0);
-  const [awayScore, setAwayScore] = useState(0);
+  const updateMatchScore = usePlayerStore((state) => state.updateMatchScore);
+
+  const homeScore = liveMatch.homeScore ?? 0;
+  const awayScore = liveMatch.awayScore ?? 0;
 
   const handleDecrementHome = useCallback(
-    () => setHomeScore((prev) => Math.max(0, prev - 1)),
-    [],
+    () => updateMatchScore(-1, 0),
+    [updateMatchScore],
   );
   const handleIncrementHome = useCallback(
-    () => setHomeScore((prev) => prev + 1),
-    [],
+    () => updateMatchScore(1, 0),
+    [updateMatchScore],
   );
   const handleDecrementAway = useCallback(
-    () => setAwayScore((prev) => Math.max(0, prev - 1)),
-    [],
+    () => updateMatchScore(0, -1),
+    [updateMatchScore],
   );
   const handleIncrementAway = useCallback(
-    () => setAwayScore((prev) => prev + 1),
-    [],
+    () => updateMatchScore(0, 1),
+    [updateMatchScore],
   );
 
   const homeInitials = useMemo(() => {
@@ -145,7 +147,6 @@ export function LiveMatchHeader({
   return (
     <View style={styles.headerSection}>
       <View style={styles.scoreboardRow}>
-        {/* Scoreboard Widget Box */}
         <View style={styles.scoreContainer}>
           <View style={styles.teamScoreColumn}>
             <View style={styles.stepperRow}>
@@ -192,7 +193,6 @@ export function LiveMatchHeader({
           </View>
         </View>
 
-        {/* Central Master Clock Widget */}
         <TouchableOpacity
           style={styles.clockContainer}
           onPress={onTogglePlayPause}
@@ -236,7 +236,6 @@ export function LiveMatchHeader({
           </View>
         </TouchableOpacity>
 
-        {/* Analytics Readouts Column */}
         <View style={styles.analyticsColumn}>
           <Text style={styles.analyticsLabel}>SUGGESTED TARGET</Text>
           <Text style={styles.analyticsLabel}>PLAYTIME PER/PLAYER</Text>
@@ -247,7 +246,6 @@ export function LiveMatchHeader({
         </View>
       </View>
 
-      {/* Horizontal Suggested Substitution Timeline Tracks */}
       <View style={styles.timelineContainer}>
         <Text style={styles.timelineSectionTitle}>
           SUGGESTED{"\n"}SUB WINDOWS:
