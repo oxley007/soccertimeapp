@@ -1,11 +1,13 @@
+// src/store/utils/clockHelpers.ts
 import { Player, PositionPlaytimeRecord } from "../../types/player";
 
 export const updatePlayerMinutesForInterval = (
   players: Player[],
   currentTeamId: string | null,
+  minutesToAdd: number = 1, // 🚀 FIXED: Default to 1, but accept dynamic values for background jumps
 ): Player[] => {
   return players.map((player: Player) => {
-    // Fix Defect 3: Skip minute calculations entirely for absent players
+    // Skip minute calculations entirely for absent players
     if (player.teamId !== currentTeamId || player.isAttending === false)
       return player;
 
@@ -21,24 +23,29 @@ export const updatePlayerMinutesForInterval = (
       if (recordIdx !== -1) {
         updatedRecords[recordIdx] = {
           ...updatedRecords[recordIdx],
-          minutesPlayed: updatedRecords[recordIdx].minutesPlayed + 1,
+          // 🚀 FIXED: Credit the dynamic chunk of minutes passed
+          minutesPlayed: updatedRecords[recordIdx].minutesPlayed + minutesToAdd,
         };
       } else {
         updatedRecords.push({
           position: activeZone,
-          minutesPlayed: 1,
+          minutesPlayed: minutesToAdd,
         });
       }
 
       return {
         ...player,
-        currentMatchOnFieldMinutes: player.currentMatchOnFieldMinutes + 1,
+        // 🚀 FIXED: Dynamic increment pass
+        currentMatchOnFieldMinutes:
+          player.currentMatchOnFieldMinutes + minutesToAdd,
         currentMatchPositionRecords: updatedRecords,
       };
     } else {
       return {
         ...player,
-        currentMatchAsSubMinutes: player.currentMatchAsSubMinutes + 1,
+        // 🚀 FIXED: Dynamic increment pass for the bench
+        currentMatchAsSubMinutes:
+          player.currentMatchAsSubMinutes + minutesToAdd,
       };
     }
   });

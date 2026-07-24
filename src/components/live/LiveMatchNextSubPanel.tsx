@@ -176,11 +176,8 @@ export const LiveMatchNextSubPanel = forwardRef<
                 {currentSubBlockSize === 1 ? "sub" : "subs"}
               </Text>{" "}
               at each block.{" "}
-              <Text
-                style={styles.changeSettingsLinkText}
-                onPress={() => setSettingsVisible(!settingsVisible)}
-              >
-                (change settings)
+              <Text style={styles.changeSettingsLinkText}>
+                (tap settings to change)
               </Text>
             </Text>
           </View>

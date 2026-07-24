@@ -1,9 +1,9 @@
+// src/hooks/useLiveMatchTimer.ts
 import { useEffect, useMemo } from "react";
 import { Vibration } from "react-native";
 import { usePlayerStore } from "../store/usePlayerStore";
 
 export function useLiveMatchTimer() {
-  // 💡 Optimization: Pull exact primitives to minimize re-render notifications
   const matchDuration = usePlayerStore(
     (state) => state.matchConfig.matchDuration,
   );
@@ -23,24 +23,23 @@ export function useLiveMatchTimer() {
   );
 
   const isMatchTimerFinished = useMemo(() => {
-    const totalTargetSeconds = matchDuration * 60;
-    return elapsedSeconds >= totalTargetSeconds;
+    return elapsedSeconds >= matchDuration * 60;
   }, [elapsedSeconds, matchDuration]);
 
   useEffect(() => {
     let intervalId: NodeJS.Timeout | null = null;
 
     if (isMatchTimerFinished) {
-      if (isActive) {
-        pauseLiveMatchClock();
-      }
+      if (isActive) pauseLiveMatchClock();
       return;
     }
 
     if (isActive || intermissionActive) {
+      // 🚀 When the app wakes up from the background, this interval fires instantly.
+      // Because our new slice checks real-world time drift, the clock catches up on the very first tick.
       intervalId = setInterval(() => {
-        const { requestVibration } = tickLiveMatchClock(1);
-        if (requestVibration) {
+        const result = tickLiveMatchClock(1);
+        if (result?.requestVibration) {
           Vibration.vibrate([0, 500, 200, 500]);
         }
       }, 1000);
@@ -49,7 +48,13 @@ export function useLiveMatchTimer() {
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [isActive, intermissionActive, isMatchTimerFinished]);
+  }, [
+    isActive,
+    intermissionActive,
+    isMatchTimerFinished,
+    tickLiveMatchClock,
+    pauseLiveMatchClock,
+  ]);
 
   return { isMatchTimerFinished };
 }

@@ -1,7 +1,8 @@
 // src/app/_layout.tsx
+import * as Sentry from "@sentry/react-native";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
-import * as SQLite from "expo-sqlite"; // ✅ Good
-import { useEffect } from "react";
+import * as SQLite from "expo-sqlite";
+import { useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useRevenueCatListener } from "../hooks/useRevenueCatListener";
@@ -10,36 +11,70 @@ import { RevenueCatService } from "../services/revenueCatService";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
+const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
 
-  // ⚡️ Run setup configurations exactly ONCE on app boot
+// 🔒 DEFENSIVE INITIALIZATION GUARD: Prevents infinite string regex backtracking crash inside Hermes AOT bundles
+if (sentryDsn && sentryDsn.trim() !== "" && sentryDsn.startsWith("http")) {
+  Sentry.init({
+    dsn: sentryDsn,
+    debug: __DEV__,
+    environment: __DEV__ ? "development" : "production",
+  });
+} else {
+  console.warn(
+    "⚠️ Sentry initialization deferred: A valid EXPO_PUBLIC_SENTRY_DSN URL was not found.",
+  );
+}
+
+function RootLayout() {
+  const colorScheme = useColorScheme();
+  const [isDbReady, setIsDbReady] = useState(false);
+
   useEffect(() => {
-    // Initialize RevenueCat
     RevenueCatService.initialize();
 
-    try {
-      // 1. Open the database file on the phone
-      const db = SQLite.openDatabaseSync("team_stats.db");
+    async function initializeDatabase() {
+      try {
+        // ⚡ Asynchronously open the database connection to bypass the TestFlight Hermes SIGABRT crash
+        const db = await SQLite.openDatabaseAsync("team_stats.db");
 
-      // 2. Create the table safely inside the useEffect wrapper
-      db.execSync(`
-        CREATE TABLE IF NOT EXISTS player_match_history (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          matchId TEXT,
-          playerId TEXT,
-          totalTimeOnField INTEGER,
-          totalTimeAsSub INTEGER,
-          positionBreakdown TEXT
-        );
-      `);
-      console.log("🎒 SQLite initialized successfully");
-    } catch (error) {
-      console.error("❌ SQLite initialization failed", error);
+        // 📝 Removed trailing semicolons from the schema definition to prevent Java NPEs on Android Hermes engines
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS player_match_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            matchId TEXT,
+            playerId TEXT,
+            totalTimeOnField INTEGER,
+            totalTimeAsSub INTEGER,
+            positionBreakdown TEXT
+          )
+        `);
+        console.log("🎒 SQLite initialized successfully");
+        setIsDbReady(true);
+      } catch (error) {
+        console.error("❌ SQLite initialization failed", error);
+        // Fail gracefully by allowing the UI to mount even if data layers fail
+        setIsDbReady(true);
+      }
     }
-  }, []); // 👈 The empty array ensures this block only ever fires once!
+
+    initializeDatabase();
+  }, []);
 
   useRevenueCatListener();
+
+  // Use the existing splash overlay as a protective mount-gate while the native DB thread resolves
+  if (!isDbReady) {
+    return (
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <ThemeProvider
+          value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
+        >
+          <AnimatedSplashOverlay />
+        </ThemeProvider>
+      </GestureHandlerRootView>
+    );
+  }
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -52,3 +87,6 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+// 👈 Wrap your root output layout to trace system performance and runtime crashes
+export default Sentry.wrap(RootLayout);

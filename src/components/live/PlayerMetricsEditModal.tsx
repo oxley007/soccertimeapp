@@ -17,8 +17,8 @@ import {
 import { calculateChartSegments } from "../../utils/statsHelpers"; // 👈 2. Import shared chart engine
 import { PositionChip } from "../ui/PositionChip";
 
-// 3. Connect to local SQLite database file
-const db = SQLite.openDatabaseSync("team_stats.db");
+// ❌ REMOVED CRASHING SYNCHRONOUS GLOBAL CONNECTION OUT OF THE ROOT LEVEL:
+// const db = SQLite.openDatabaseSync("team_stats.db");
 
 interface ModalPanelProps {
   player: Player;
@@ -56,6 +56,9 @@ export function PlayerMetricsEditModal({
 
   // Sync basic profile attributes and fetch history from phone storage when modal appears
   useEffect(() => {
+    let isMounted = true;
+
+    // 1️⃣ Handle immediate metadata assignment instantly
     setName(player.name);
     setJersey(player.jerseyNumber);
     setPreferredRole(player.primaryPosition);
@@ -67,13 +70,25 @@ export function PlayerMetricsEditModal({
     });
     setSelectedPositions(combined);
 
-    // 🔄 5. Load historical records instantly out from SQLite if modal is open
-    if (visible && player.id) {
+    // 💡 Capture player.id in a local, guaranteed reference pointer to bypass TypeScript undefined warning limits
+    const targetPlayerId = player.id;
+
+    // 2️⃣ 🚀 DEFENSIVE ASYNC ISOLATOR: Execute SQLite records lookup on a non-blocking background promise thread
+    async function fetchHistoricalRecordsAsync() {
+      if (!visible || !targetPlayerId) return;
+
       try {
-        const rows = db.getAllSync(
-          "SELECT * FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
-          [player.id],
+        // Safe asynchronous database reference accessor invocation
+        const asyncDb = await SQLite.openDatabaseAsync("team_stats.db");
+
+        // Swapped getAllSync -> getAllAsync to keep Hermes bytecode execution completely stable
+        // Explicitly listed keys to optimize parsing performance
+        const rows = await asyncDb.getAllAsync<any>(
+          "SELECT id, matchId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
+          [targetPlayerId],
         );
+
+        if (!isMounted) return;
 
         const parsedHistory: HistoricalPlayerMatchStats[] = rows.map(
           (row: any) => ({
@@ -94,6 +109,12 @@ export function PlayerMetricsEditModal({
         );
       }
     }
+
+    fetchHistoricalRecordsAsync();
+
+    return () => {
+      isMounted = false;
+    };
   }, [player, visible]);
 
   // 📈 6. Compute charts using the shared external module pointed at sqlite data

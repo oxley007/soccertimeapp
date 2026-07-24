@@ -63,6 +63,14 @@ export class RevenueCatService {
 
       // Live Production Fallbacks
       const offerings = await Purchases.getOfferings();
+      console.log(
+        "[RevenueCat] Current offering:",
+        offerings.current?.identifier,
+      );
+      console.log(
+        "[RevenueCat] Available packages:",
+        offerings.current?.availablePackages.map((p) => p.identifier),
+      );
       const currentOffering = offerings.current;
       if (!currentOffering) return { subscriptions: [], tokens: [] };
 

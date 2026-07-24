@@ -1,3 +1,4 @@
+// src/store/utils/substitutionHelpers.ts
 import {
   FootballPosition,
   MatchConfig,
@@ -18,7 +19,17 @@ export const getSubstitutionRecommendations = ({
   matchConfig,
   suggestedSubGroupSize,
 }: SubstitutionParams): SubstitutionRecommendation[] => {
-  const teamPlayers = players.filter(
+  // 1️⃣ SANITIZE INPUTS: Convert literal "null" string profiles into clean types instantly
+  const sanitizedPlayers = players.map((p) => {
+    const rawPos = p.primaryPosition as any;
+    const isMalformedNull = rawPos === "null" || rawPos === null || !rawPos;
+    return {
+      ...p,
+      primaryPosition: isMalformedNull ? null : p.primaryPosition,
+    };
+  });
+
+  const teamPlayers = sanitizedPlayers.filter(
     (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
   );
 
@@ -29,7 +40,7 @@ export const getSubstitutionRecommendations = ({
 
   if (onFieldPlayers.length === 0 || subPlayers.length === 0) return [];
 
-  // Fix Defect 2: Evaluate coordinates rather than long-term preference roles
+  // Goalie exclusion filtering based on active configurations
   if (!matchConfig.includeGoalie) {
     onFieldPlayers = onFieldPlayers.filter(
       (p: Player) => p.pitchCoordinates?.row !== "Goalie",
@@ -40,11 +51,13 @@ export const getSubstitutionRecommendations = ({
     );
   }
 
+  // Sort on-field players top-down by highest playtime to distribute rest equity
   const sortedOnField = [...onFieldPlayers].sort(
     (a: Player, b: Player) =>
       b.currentMatchOnFieldMinutes - a.currentMatchOnFieldMinutes,
   );
 
+  // Sort bench players strictly by lowest playtime first to guarantee equal playtime
   const sortedSub = [...subPlayers].sort((a: Player, b: Player) => {
     if (a.currentMatchOnFieldMinutes !== b.currentMatchOnFieldMinutes) {
       return a.currentMatchOnFieldMinutes - b.currentMatchOnFieldMinutes;
@@ -60,6 +73,8 @@ export const getSubstitutionRecommendations = ({
     if (recommendations.length >= targetSubGroupSize) break;
 
     const playerOff = sortedOnField[i];
+
+    // Identify exactly what zone this player is currently holding on the field
     const activeZone =
       playerOff.currentMatchPositionRecords.length > 0
         ? playerOff.currentMatchPositionRecords[
@@ -69,24 +84,18 @@ export const getSubstitutionRecommendations = ({
 
     const isGoalieZone = activeZone === "Goalie";
 
+    // 🚀 UNIFIED EQUITY LOOP: Find any available bench player who can play this zone
+    // evaluated strictly by lowest playtime minutes first (Primary OR Secondary combined)
     let pool = sortedSub.filter(
       (p: Player) =>
-        p.primaryPosition === activeZone &&
+        (p.primaryPosition === activeZone ||
+          p.secondaryPositions.includes(activeZone)) &&
         !recommendations.some(
           (r: SubstitutionRecommendation) => r.playerOnId === p.id,
         ),
     );
 
-    if (pool.length === 0) {
-      pool = sortedSub.filter(
-        (p: Player) =>
-          p.secondaryPositions.includes(activeZone) &&
-          !recommendations.some(
-            (r: SubstitutionRecommendation) => r.playerOnId === p.id,
-          ),
-      );
-    }
-
+    // Loop 3: Universal fallback pool matching while protecting goalkeeper restrictions
     if (pool.length === 0 && !isGoalieZone) {
       pool = sortedSub.filter(
         (p: Player) =>
@@ -101,6 +110,7 @@ export const getSubstitutionRecommendations = ({
     if (pool.length > 0) {
       const bestCandidate = pool[0];
 
+      // Enforce strict equity check: Bench candidate must have strictly less time than on-field asset
       if (
         bestCandidate.currentMatchOnFieldMinutes <
         playerOff.currentMatchOnFieldMinutes

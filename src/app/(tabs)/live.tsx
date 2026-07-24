@@ -1,3 +1,5 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ScrollView,
@@ -37,6 +39,22 @@ export default function LiveMatchCenterScreen() {
 
   const mainScrollViewRef = useRef<ScrollView>(null);
   const subBannerRef = useRef<{ triggerReveal: () => void }>(null);
+
+  // 👉 BATTERY OPTIMIZED SCREEN KEEP-AWAKE CONTROLLER
+  // Safely requests an active hardware back-light wake lock ONLY while the match clock is running.
+  // Releases the lock instantly the moment the match is paused or finished.
+  useEffect(() => {
+    if (liveMatch.isActive) {
+      activateKeepAwakeAsync();
+    } else {
+      deactivateKeepAwake();
+    }
+
+    // Clean up handle releases lock when user leaves the screen entirely
+    return () => {
+      deactivateKeepAwake();
+    };
+  }, [liveMatch.isActive]);
 
   useEffect(() => {
     analyticsService.trackEvent("SCREEN_VIEW", {
@@ -294,3 +312,107 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
+
+/*
+player dump
+
+//{ 🐛 NEW: TEMPORARY HIGH-VISIBILITY TELEMETRY DUMP ROW}
+<TouchableOpacity
+style={styles.debugExtractionCTA}
+onPress={handleDumpActiveMatchTelemetry}
+activeOpacity={0.8}
+>
+<Text style={styles.debugCTATextAction}>
+  🧪 DUMP TELEMETRY LOGS
+</Text>
+</TouchableOpacity>
+
+debugExtractionCTA: {
+  backgroundColor: "#1E1B4B", // Deep Midnight Indigo
+  paddingVertical: 10,
+  marginHorizontal: 16,
+  borderRadius: 6,
+  alignItems: "center",
+  justifyContent: "center",
+  marginTop: 4,
+  marginBottom: 6,
+  borderWidth: 1,
+  borderColor: "#EAB308", // Highlight yellow outline border trace
+},
+debugCTATextAction: {
+  color: "#EAB308",
+  fontSize: 12,
+  fontWeight: "900",
+  letterSpacing: 0.5,
+},
+
+
+ // 🐛 TEMPORARY PRODUCTION DEBUG ENGINE ACTUATOR
+ const handleDumpActiveMatchTelemetry = () => {
+  const rawPlayers = usePlayerStore.getState().players;
+  const activeTeamId = usePlayerStore.getState().currentTeamId;
+  const config = usePlayerStore.getState().matchConfig;
+  const currentClock = usePlayerStore.getState().liveMatch;
+
+  const targetedTeamPlayers = rawPlayers.filter(
+    (p) => p.teamId === activeTeamId,
+  );
+
+  console.log(
+    "================ 🔥 NEXTSUB TELEMETRY SNAPSHOT DUMP ================",
+  );
+  console.log(
+    "⏱️ MATCH TIMER STATUS:",
+    JSON.stringify(currentClock, null, 2),
+  );
+  console.log("⚙️ ENGINE SYSTEM CONFIG:", JSON.stringify(config, null, 2));
+
+  console.log("\n🏃 SQUAD ROSTER MATRIX BREAKDOWN:");
+  targetedTeamPlayers.forEach((p) => {
+    console.log(`
+👤 PLAYER: ${p.name} (Jersey: #${p.jerseyNumber})
+   - ID: ${p.id}
+   - Is Attending Flag: ${p.isAttending}
+   - Current Status Field: "${p.currentStatus}"
+   - Pitch Coordinates Cell: ${JSON.stringify(p.pitchCoordinates)}
+   - Long-Term Core Roles: Primary: "${p.primaryPosition}", Secondary: ${JSON.stringify(p.secondaryPositions)}
+   - Logged Active Minutes: On-Field: ${p.currentMatchOnFieldMinutes}m | Bench-Sub: ${p.currentMatchAsSubMinutes}m
+   - Positional Logs Array: ${JSON.stringify(p.currentMatchPositionRecords)}
+      `);
+  });
+
+  // Evaluate if the candidate is getting blocked by our strict attendance filters
+  const mila = targetedTeamPlayers.find((p) =>
+    p.name.toLowerCase().includes("mila"),
+  );
+  if (mila) {
+    console.log("🕵️ SPECIFIC TRACKING ANALYSIS FOR TARGET [Mila Moo]:");
+    if (!mila.isAttending) {
+      console.log(
+        "❌ LOCKOUT REASON: Mila's 'isAttending' flag is FALSE. The engine ignores non-attending assets.",
+      );
+    }
+    if (mila.currentStatus === "onField" && !mila.pitchCoordinates) {
+      console.log(
+        "❌ LOCKOUT REASON: Mila is marked 'onField' but has null grid coordinates.",
+      );
+    }
+    if (
+      !config.includeGoalie &&
+      mila.primaryPosition === "Goalie" &&
+      mila.secondaryPositions.length === 0
+    ) {
+      console.log(
+        "❌ LOCKOUT REASON: Goalie exclusion is active and Mila only has Goalie roles mapped.",
+      );
+    }
+  }
+  console.log(
+    "====================================================================",
+  );
+  Alert.alert(
+    "Telemetry Dumped",
+    "All active match parameters have been piped to your terminal console logs successfully.",
+  );
+};
+*/

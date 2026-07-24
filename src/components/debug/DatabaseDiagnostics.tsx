@@ -1,14 +1,19 @@
 import * as SQLite from "expo-sqlite";
 import { Alert, Button, StyleSheet, Text, View } from "react-native";
 
-// Connect directly to your persistent storage file
-const db = SQLite.openDatabaseSync("team_stats.db");
+// ❌ REMOVED CRASHING SYNCHRONOUS GLOBAL CONNECTION OUT OF THE ROOT:
+// const db = SQLite.openDatabaseSync("team_stats.db");
 
 export function DatabaseDiagnostics() {
-  const checkStoredMatches = () => {
+  const checkStoredMatches = async () => {
     try {
-      // 🕵️‍♂️ 1. Query absolutely everything currently inside the local SQLite table
-      const rows = db.getAllSync("SELECT * FROM player_match_history");
+      // ⚡ Asynchronously open the connection on-demand
+      const db = await SQLite.openDatabaseAsync("team_stats.db");
+
+      // 🕵️‍♂️ Query absolutely everything currently inside the local SQLite table asynchronously
+      const rows = await db.getAllAsync(
+        "SELECT id, matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history",
+      );
 
       console.log(
         `\n📋 [SQLite Diagnostic] Found ${rows.length} total rows saved.`,
@@ -37,12 +42,17 @@ export function DatabaseDiagnostics() {
         {
           text: "Wipe Data",
           style: "destructive",
-          onPress: () => {
+          onPress: async () => {
             try {
-              db.execSync("DELETE FROM player_match_history;");
+              // ⚡ Asynchronously open the connection on-demand
+              const db = await SQLite.openDatabaseAsync("team_stats.db");
+
+              // 📝 Stripped trailing semicolons from the clear command to prevent Java NullPointerExceptions
+              await db.execAsync("DELETE FROM player_match_history");
               Alert.alert("Success", "SQLite database wiped completely!");
             } catch (e) {
-              console.error(e);
+              console.error("❌ Failed to wipe SQLite data:", e);
+              Alert.alert("Database Error", "Failed to wipe table cleanly.");
             }
           },
         },

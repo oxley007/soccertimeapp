@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   StyleSheet,
   Text,
@@ -42,6 +43,11 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
         setLoading(true);
         const { subscriptions, tokens } =
           await RevenueCatService.loadStoreOfferings();
+
+        console.log(
+          `[RevenueCat] Loaded ${subscriptions.length} subscriptions and ${tokens.length} token bundles`,
+        );
+
         setSubOffers(subscriptions);
         setTokenOffers(tokens);
         setLoading(false);
@@ -94,6 +100,18 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
     }
   };
 
+  // 👈 Added EULA link handler
+  const handleOpenEULA = () => {
+    Linking.openURL(
+      "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+    );
+  };
+
+  // 👈 Added Privacy Link handler (Update with your live domain)
+  const handleOpenPrivacy = () => {
+    Linking.openURL("https://www.4dot6digital.com/privacy-policy");
+  };
+
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.overlay}>
@@ -114,6 +132,18 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
               color="#38BDF8"
               style={styles.loader}
             />
+          )}
+
+          {!loading && tokenOffers.length === 0 && subOffers.length === 0 && (
+            <Text
+              style={{
+                textAlign: "center",
+                color: "#64748B",
+                marginVertical: 20,
+              }}
+            >
+              No products are currently available. Please try again later.
+            </Text>
           )}
 
           <Text style={styles.sectionTitle}>Token Bundles</Text>
@@ -143,7 +173,7 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
           ))}
 
           <TouchableOpacity
-            style={{ marginTop: 12, alignItems: "center" }}
+            style={{ marginTop: 16, alignItems: "center" }}
             onPress={handleRestore}
           >
             <Text
@@ -157,6 +187,17 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
               Restore Purchases
             </Text>
           </TouchableOpacity>
+
+          {/* 👈 Added Apple-Mandated Legal Links Row */}
+          <View style={styles.legalRow}>
+            <TouchableOpacity onPress={handleOpenEULA}>
+              <Text style={styles.legalLink}>Terms of Use (EULA)</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDivider}>|</Text>
+            <TouchableOpacity onPress={handleOpenPrivacy}>
+              <Text style={styles.legalLink}>Privacy Policy</Text>
+            </TouchableOpacity>
+          </View>
 
           {!isHardStop && (
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
@@ -245,5 +286,22 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginVertical: 10,
+  },
+  // 👈 Added explicit slate-dark theme styling for the links
+  legalRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 16,
+    gap: 10,
+  },
+  legalLink: {
+    color: "#94A3B8",
+    fontSize: 12,
+    textDecorationLine: "underline",
+  },
+  legalDivider: {
+    color: "#334155",
+    fontSize: 12,
   },
 });

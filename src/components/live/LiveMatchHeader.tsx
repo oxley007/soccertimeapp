@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { memo, useCallback, useMemo } from "react";
 import {
   ScrollView,
@@ -91,7 +92,7 @@ export function LiveMatchHeader({
     return teamName ? teamName.substring(0, 3).toUpperCase() : "HOM";
   }, [teamName]);
 
-  const awayInitials = "AVN";
+  const awayInitials = "OPP";
 
   const generateSubWindows = useMemo<string[]>(() => {
     if (!rotationInterval || rotationInterval <= 0) {
@@ -193,6 +194,7 @@ export function LiveMatchHeader({
           </View>
         </View>
 
+        {/* Central Master Clock Widget */}
         <TouchableOpacity
           style={styles.clockContainer}
           onPress={onTogglePlayPause}
@@ -213,6 +215,7 @@ export function LiveMatchHeader({
             </View>
           </View>
 
+          {/* 🔘 FIXED: Horizontal layout combining Ionicons vectors alongside your literal text labels */}
           <View
             style={[
               styles.prominentPlayButton,
@@ -221,18 +224,25 @@ export function LiveMatchHeader({
                 : styles.btnPausedStyle,
             ]}
           >
-            <Text
-              style={[
-                styles.prominentPlayButtonText,
-                liveMatch.isActive && styles.btnActiveText,
-              ]}
-            >
-              {liveMatch.isActive
-                ? "⏸️ PAUSE MATCH"
-                : liveMatch.intermissionActive
-                  ? "▶️ START 2ND HALF"
-                  : "▶️ START GAME"}
-            </Text>
+            <View style={styles.playButtonContentRow}>
+              <Ionicons
+                name={liveMatch.isActive ? "pause" : "play"}
+                size={12}
+                color={liveMatch.isActive ? "#FFFFFF" : "#0F172A"}
+              />
+              <Text
+                style={[
+                  styles.prominentPlayButtonText,
+                  liveMatch.isActive && styles.btnActiveText,
+                ]}
+              >
+                {liveMatch.isActive
+                  ? "PAUSE MATCH"
+                  : liveMatch.intermissionActive
+                    ? "START 2ND HALF"
+                    : "START GAME"}
+              </Text>
+            </View>
           </View>
         </TouchableOpacity>
 
@@ -427,6 +437,12 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.5,
   },
+  playButtonContentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6, // Crisp spatial gap separating the vector icon from your uppercase text label
+  },
   prominentPlayButton: {
     width: "100%",
     paddingVertical: 8,
@@ -434,17 +450,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: "auto",
   },
-  btnPausedStyle: {
-    backgroundColor: "#10B981",
-  },
-  btnActiveStyle: {
-    backgroundColor: "#EF4444",
-  },
   prominentPlayButtonText: {
     color: "#0F172A",
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
+  },
+  btnPausedStyle: {
+    backgroundColor: "#10B981", // Success Green palette token
+  },
+  btnActiveStyle: {
+    backgroundColor: "#EF4444", // Alert Red palette token
   },
   btnActiveText: {
     color: "#FFFFFF",

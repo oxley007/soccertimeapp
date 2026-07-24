@@ -1,11 +1,18 @@
+process.env.EXPO_PUBLIC_AMPLITUDE_API_KEY = "mock-api-key-for-jest-runners";
+
+jest.mock("@amplitude/analytics-react-native", () => {
+  // 👉 FIX: Seed the environment variable directly inside the hoisted mock block
+  process.env.EXPO_PUBLIC_AMPLITUDE_API_KEY = "mock-api-key-for-jest-runners";
+
+  return {
+    init: jest.fn(),
+    track: jest.fn(),
+  };
+});
+
+// Now load your target modules safely
 import * as amplitude from "@amplitude/analytics-react-native";
 import { analyticsService } from "../analytics";
-
-// Clean, hoisted-safe module mocking
-jest.mock("@amplitude/analytics-react-native", () => ({
-  init: jest.fn(),
-  track: jest.fn(),
-}));
 
 describe("Amplitude Analytics Infrastructure Suite", () => {
   let logSpy: jest.SpyInstance;

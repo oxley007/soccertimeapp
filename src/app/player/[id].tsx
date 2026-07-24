@@ -19,8 +19,8 @@ import {
 } from "../../types/player";
 import { calculateChartSegments } from "../../utils/statsHelpers";
 
-// Connect to local SQLite database file
-const db = SQLite.openDatabaseSync("team_stats.db");
+// ❌ REMOVED CRASHING SYNCHRONOUS GLOBAL CONNECTION OUT OF THE ROOT:
+// const db = SQLite.openDatabaseSync("team_stats.db");
 
 export default function PlayerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -45,6 +45,8 @@ export default function PlayerProfileScreen() {
   >([]);
 
   useEffect(() => {
+    let isMounted = true;
+
     if (player) {
       setName(player.name);
       setJersey(player.jerseyNumber);
@@ -57,29 +59,49 @@ export default function PlayerProfileScreen() {
       });
       setSelectedPositions(combined);
 
-      // 🔄 Instantly pull player history records out from SQLite
-      try {
-        const rows = db.getAllSync(
-          "SELECT * FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
-          [player.id],
-        );
+      // 💡 1. Capture the ID in a stable, guaranteed local variable
+      const targetPlayerId = player.id;
 
-        const parsedHistory: HistoricalPlayerMatchStats[] = rows.map(
-          (row: any) => ({
-            matchId: row.matchId,
-            totalTimeOnField: row.totalTimeOnField,
-            totalTimeAsSub: row.totalTimeAsSub,
-            positionBreakdown: row.positionBreakdown
-              ? JSON.parse(row.positionBreakdown)
-              : [],
-          }),
-        );
+      // 🔄 Instantly pull player history records out from SQLite asynchronously
+      async function fetchPlayerHistory() {
+        try {
+          // ⚡ Open connection safely via the non-blocking async method
+          const db = await SQLite.openDatabaseAsync("team_stats.db");
 
-        setSqliteHistory(parsedHistory);
-      } catch (error) {
-        console.error("Failed fetching records from SQLite filesystem:", error);
+          // 📝 Safe from undefined check errors using the local scope variable
+          const rows = await db.getAllAsync<any>(
+            "SELECT id, matchId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
+            [targetPlayerId],
+          );
+
+          if (!isMounted) return;
+
+          const parsedHistory: HistoricalPlayerMatchStats[] = rows.map(
+            (row: any) => ({
+              matchId: row.matchId,
+              totalTimeOnField: row.totalTimeOnField,
+              totalTimeAsSub: row.totalTimeAsSub,
+              positionBreakdown: row.positionBreakdown
+                ? JSON.parse(row.positionBreakdown)
+                : [],
+            }),
+          );
+
+          setSqliteHistory(parsedHistory);
+        } catch (error) {
+          console.error(
+            "Failed fetching records from SQLite filesystem:",
+            error,
+          );
+        }
       }
+
+      fetchPlayerHistory();
     }
+
+    return () => {
+      isMounted = false;
+    };
   }, [player]);
 
   if (!player) {

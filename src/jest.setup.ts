@@ -154,21 +154,67 @@ jest.mock("react-native-purchases", () => {
   };
 });
 
-// --- 6. Mock Expo SQLite Native Layer with Global Spy Hooks ---
+// --- 6. Mock Expo SQLite Native Layer with Global Asynchronous Spy Hooks ---
 const mockRunSync = jest.fn(() => ({ lastInsertRowId: 1, changes: 1 }));
 const mockGetAllSync = jest.fn(() => []);
 
 jest.mock("expo-sqlite", () => {
+  // Safe asynchronous promise-resolved wrappers mirroring the synchronous behavior
+  const mockDbInstance = {
+    // Legacy Sync Operations (kept for complete fallback safety)
+    execSync: jest.fn(),
+    runSync: mockRunSync,
+    getAllSync: mockGetAllSync,
+    getFirstSync: jest.fn(() => null),
+
+    // Modern Async Operations (Used to fix the TestFlight native crash)
+    execAsync: jest.fn(() => Promise.resolve()),
+    runAsync: jest.fn((...args) => Promise.resolve(mockRunSync(...args))),
+    getAllAsync: jest.fn((...args) => Promise.resolve(mockGetAllSync(...args))),
+    getFirstAsync: jest.fn(() => Promise.resolve(null)),
+
+    // Database transactional mock interceptors
+    transactionAsync: jest.fn((callback) => {
+      const txMock = {
+        executeAsync: jest.fn((sql, params) =>
+          Promise.resolve(mockRunSync(sql, params)),
+        ),
+      };
+      return callback(txMock);
+    }),
+  };
+
   return {
-    openDatabaseSync: jest.fn(() => ({
-      execSync: jest.fn(),
-      runSync: mockRunSync, // 👈 Attached to global reference
-      getAllSync: mockGetAllSync, // 👈 Attached to global reference
-      getFirstSync: jest.fn(() => null),
-    })),
+    openDatabaseSync: jest.fn(() => mockDbInstance),
+    openDatabaseAsync: jest.fn(() => Promise.resolve(mockDbInstance)),
   };
 });
 
 // Expose these mocks globally so individual test files can inspect them easily
 (global as any).__sqliteRunSyncMock = mockRunSync;
 (global as any).__sqliteGetAllSyncMock = mockGetAllSync;
+
+// Isolate native Sentry crash reporter layer bindings from test runner blocks
+jest.mock("@sentry/react-native", () => ({
+  init: jest.fn(),
+  wrap: jest.fn((component) => component),
+  captureException: jest.fn(),
+}));
+
+// Isolate Jest test runner environments from real Firebase Authentication network drivers
+jest.mock("firebase/auth", () => ({
+  getAuth: jest.fn(() => ({
+    currentUser: null,
+  })),
+  signInWithEmailAndPassword: jest.fn(() =>
+    Promise.resolve({
+      user: { uid: "mock-authenticated-user-id", email: "test@example.com" },
+    }),
+  ),
+  createUserWithEmailAndPassword: jest.fn(() =>
+    Promise.resolve({
+      user: { uid: "mock-authenticated-user-id", email: "test@example.com" },
+    }),
+  ),
+  signOut: jest.fn(() => Promise.resolve()),
+}));

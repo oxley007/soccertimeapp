@@ -30,7 +30,7 @@ export function PostGameSummaryModal({
   const activeTeamName =
     teams.find((t) => t.id === currentTeamId)?.name || "Home";
   const homeInitials = activeTeamName.substring(0, 3).toUpperCase();
-  const awayInitials = "AVN";
+  const awayInitials = "OPP";
 
   return (
     <Modal visible={visible} animationType="slide" transparent={true}>

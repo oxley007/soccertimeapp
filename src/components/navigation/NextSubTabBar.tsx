@@ -1,3 +1,4 @@
+// src/components/navigation/NextSubTabBar.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
@@ -187,7 +188,7 @@ export default function NextSubTabBar({
                   color={isInsideLiveRoute ? "#F8FAFC" : "#0F172A"}
                 />
 
-                {/* 🪙 TOP-RIGHT INTEGRATED CORNER WALLET BADGE — 🟢 Restricted to show ONLY on live.tsx */}
+                {/* 🪙 TOP-RIGHT FLOATING CORNER WALLET BADGE — Restricted to show ONLY on live.tsx */}
                 {isInsideLiveRoute && (
                   <View
                     style={[
@@ -198,7 +199,7 @@ export default function NextSubTabBar({
                     ]}
                   >
                     {store.isSubscribed ? (
-                      <Ionicons name="star" size={10} color="#FBBF24" />
+                      <Text style={styles.floatingCornerBadgeText}>PRO</Text>
                     ) : (
                       <View style={styles.goldCoinRowWrapper}>
                         <Ionicons name="cash" size={10} color="#EAB308" />
@@ -274,7 +275,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: Platform.OS === "ios" ? 90 : 80,
-    backgroundColor: "rgba(30, 41, 59, 0.95)", // Slate Dark / Card Surface Box mix
+    backgroundColor: "rgba(30, 41, 59, 0.95)",
     borderTopWidth: 1,
     borderColor: "#334155",
     shadowColor: "#000",
@@ -284,7 +285,7 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   navBarExpandedLive: {
-    height: Platform.OS === "ios" ? 104 : 94, // Increased space on live match center canvas
+    height: Platform.OS === "ios" ? 104 : 94,
   },
   tabsRow: {
     flexDirection: "row",
@@ -299,7 +300,7 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === "ios" ? 14 : 0,
   },
   tabSideShiftedLive: {
-    paddingBottom: Platform.OS === "ios" ? 22 : 8, // Vertically realigns side buttons in live view mode
+    paddingBottom: Platform.OS === "ios" ? 22 : 8,
   },
   tabSidePressedLeft: {
     backgroundColor: "rgba(56, 189, 248, 0.05)",
@@ -308,7 +309,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(148, 163, 184, 0.05)",
   },
   tabCenter: {
-    flex: 1.6, // Expanded horizontal target area to cushion wide layout text labels cleanly
+    flex: 1.6,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -342,7 +343,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   floatingBallActive: {
-    backgroundColor: "#22C55E", // Primary Action Green
+    backgroundColor: "#22C55E",
     shadowColor: "#22C55E",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
@@ -350,8 +351,8 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   floatingBallOrangeLive: {
-    backgroundColor: "#F97316", // Accent Feature Orange Highlight
-    width: 78, // Expanded button footprint size requested for feature prominence
+    backgroundColor: "#F97316",
+    width: 78,
     height: 78,
     borderRadius: 39,
     top: Platform.OS === "ios" ? -42 : -46,
@@ -385,24 +386,23 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   labelCenterSpacingLive: {
-    marginTop: 48, // Balanced offset to clear large orange button diameter safely
+    marginTop: 48,
     fontSize: 11,
     letterSpacing: 0.5,
     paddingBottom: Platform.OS === "ios" ? 22 : 8,
   },
   floatingCornerBadge: {
     position: "absolute",
-    top: -4,
-    right: -4,
-    paddingHorizontal: 6,
+    top: -6,
+    right: -16,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
-    minWidth: 26,
     height: 20,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF", // High-contrast clean white border edge highlight
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
@@ -411,22 +411,21 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   floatingTokenBadge: {
-    backgroundColor: "#1E293B", // Card Surface Dark Box
+    backgroundColor: "#0F172A",
   },
   floatingSubBadge: {
-    backgroundColor: "#059669", // Pro Active Green Emerald
+    backgroundColor: "#EAB308",
   },
   goldCoinRowWrapper: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 3, // Inset padding spacing between gold coin vector and remaining balance integer
+    gap: 3,
   },
   floatingCornerBadgeText: {
     color: "#FFFFFF",
-    fontWeight: "800",
+    fontWeight: "900",
     fontSize: 9,
     textAlign: "center",
-    lineHeight: 11,
   },
 });

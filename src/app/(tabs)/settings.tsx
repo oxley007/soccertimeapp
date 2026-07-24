@@ -1,6 +1,6 @@
 // src/app/(tabs)/settings.tsx
-import { DatabaseDiagnostics } from "@/components/debug/DatabaseDiagnostics";
-import { useState } from "react";
+import { signOut, User } from "firebase/auth";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Platform,
@@ -10,18 +10,32 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet"; // ✅ Integrated identity gate sheet
 import { MatchMetricsCard } from "../../components/match/MatchMetricsCard";
 import { MatchSettingsModal } from "../../components/match/MatchSettingsModal";
-import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal"; // 🔌 Import your new premium modal layout
+import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal"; // ✅ Integrated storefront modal
+import { auth } from "../../services/firebase"; // ✅ Hook up client auth SDK instance
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 export default function MatchSettingsScreen() {
   const store = usePlayerStore();
 
-  // ⚡️ State tracking to flag the visibility context of our modal layout engine
+  // ⚡️ Modal presentation layout state handles
   const [storeModalVisible, setStoreModalVisible] = useState<boolean>(false);
+  const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
 
-  // 🔍 Resolve dependencies from your central Zustand store
+  // ⚡️ Track live authenticated user session state changes cleanly
+  const [currentUser, setCurrentUser] = useState<User | null>(auth.currentUser);
+
+  // Synchronise identity states securely with Firebase token registers
+  useEffect(() => {
+    const unsubscribe = auth.onAuthStateChanged((user) => {
+      setCurrentUser(user);
+    });
+    return unsubscribe;
+  }, []);
+
+  // 🔍 Resolve metrics configuration contexts from Zustand store
   const {
     matchConfig,
     updateMatchConfig,
@@ -30,20 +44,17 @@ export default function MatchSettingsScreen() {
     teams,
     tokens,
     isSubscribed,
-    resetPlaygroundWithoutSaving, // ➕ Pull the reset action from your updated store interface
+    resetPlaygroundWithoutSaving,
   } = store;
 
-  // Resolve team tracking contexts
   const activeTeam = teams.find((t) => t.id === currentTeamId);
   const activeTeamName = activeTeam ? activeTeam.name : "Active Squad";
   const currentTeamPlayers = players.filter((p) => p.teamId === currentTeamId);
 
-  // Invoke store calculation selectors directly
   const targetPlaytime = store.calculateTargetPlaytime();
   const optimalSubGroup = store.suggestedSubGroupSize();
   const rotationInterval = store.calculateRotationInterval();
 
-  // 🟢 FIXED: Receives the discrete numerical parameters to match the modal signature
   const handleApplySettings = (duration: number, fieldPositions: number) => {
     updateMatchConfig({
       matchDuration: duration,
@@ -55,7 +66,6 @@ export default function MatchSettingsScreen() {
     updateMatchConfig({ subGroupSizeOverride: size });
   };
 
-  // 🔥 Destructive Confirmation Alert to protect ongoing mid-game stats
   const handleDiscardPlaygroundPress = () => {
     Alert.alert(
       "Discard Match Data?",
@@ -66,6 +76,73 @@ export default function MatchSettingsScreen() {
           text: "Discard & Reset",
           style: "destructive",
           onPress: () => resetPlaygroundWithoutSaving(),
+        },
+      ],
+    );
+  };
+
+  // 🚪 Procedural Sign Out Confirmation Alert Handler
+  const handleSignOutPress = () => {
+    Alert.alert(
+      "Sign Out Account",
+      "Are you sure you want to log out of your NextSub account? Your local settings will remain safe, but cloud synchronization will pause.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign Out",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await signOut(auth);
+              Alert.alert(
+                "Signed Out",
+                "You have disconnected from cloud sync safely.",
+              );
+            } catch (error) {
+              Alert.alert("Error", "Failed to sign out cleanly.");
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // ⚠️ Hard-Stop Permanent Cloud Account Deletion Handler (App Store Compliant)
+  const handleDeleteAccountPress = () => {
+    Alert.alert(
+      "🔴 PERMANENTLY DELETE ACCOUNT?",
+      "WARNING: This action cannot be undone. This will instantly erase your user identity record from our authentication console and delete your associated cloud database sync logs.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete My Account",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const user = auth.currentUser;
+              if (user) {
+                // Delete user instance directly out from Firebase registers
+                await user.delete();
+                Alert.alert(
+                  "Account Purged",
+                  "Your identity credentials have been completely erased from NextSub.",
+                );
+              }
+            } catch (error: any) {
+              console.error("Account erasure failed:", error);
+              if (error.code === "auth/requires-recent-login") {
+                Alert.alert(
+                  "Re-authentication Required",
+                  "For high-security operations, you must log out and sign back in immediately before executing an account deletion pass.",
+                );
+              } else {
+                Alert.alert(
+                  "Deletion Error",
+                  "Failed to purge database records. Please try again.",
+                );
+              }
+            }
+          },
         },
       ],
     );
@@ -82,6 +159,41 @@ export default function MatchSettingsScreen() {
         style={styles.scrollViewCanvas}
         contentContainerStyle={styles.contentContainer}
       >
+        {/* --- 1. INLINE TACTICAL CONFIGURATOR FORM --- */}
+        <View style={styles.sectionWrapper}>
+          <Text style={styles.sectionLabelText}>Match time & Format</Text>
+          <View style={styles.inlineFormCardBox}>
+            <MatchSettingsModal
+              matchConfig={matchConfig}
+              currentTeamPlayers={currentTeamPlayers}
+              onApplySettings={handleApplySettings}
+              onUpdateSubGroupSizeOverride={handleUpdateSubGroupSizeOverride}
+              onClose={() => {}}
+            />
+          </View>
+        </View>
+
+        {/* --- 2. METRICS VISUALISATION CARD --- */}
+        <View style={styles.sectionWrapper}>
+          <Text style={styles.sectionLabelText}>Game Format Overview</Text>
+          <MatchMetricsCard
+            teamName={activeTeamName}
+            matchConfig={matchConfig}
+            currentTeamPlayers={currentTeamPlayers}
+            targetPlaytime={targetPlaytime}
+            optimalSubGroup={optimalSubGroup}
+            rotationInterval={rotationInterval}
+            onToggleGoalie={() =>
+              updateMatchConfig({
+                includeGoalie: !matchConfig.includeGoalie,
+              })
+            }
+            onOpenSettings={() => {}}
+            renderSettingsDropdown={null}
+            hideEditActions={true}
+          />
+        </View>
+
         {/* --- 🪙 UPGRADED: NEXTSUB COIN WALLET & PREMIUM GATEWAY CARD --- */}
         <TouchableOpacity
           style={[
@@ -122,39 +234,59 @@ export default function MatchSettingsScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* --- 1. INLINE TACTICAL CONFIGURATOR FORM --- */}
+        {/* --- 🔐 ACCOUNT SECURITY & APP STORE COMPLIANCE OPERATIONS --- */}
         <View style={styles.sectionWrapper}>
-          <Text style={styles.sectionLabelText}>Match time & Format</Text>
-          <View style={styles.inlineFormCardBox}>
-            <MatchSettingsModal
-              matchConfig={matchConfig}
-              currentTeamPlayers={currentTeamPlayers}
-              onApplySettings={handleApplySettings} // 🟢 Receives variables flawlessly now
-              onUpdateSubGroupSizeOverride={handleUpdateSubGroupSizeOverride}
-              onClose={() => {}}
-            />
-          </View>
-        </View>
+          <Text style={styles.sectionLabelText}>Cloud Stats Storage</Text>
+          {currentUser ? (
+            <View style={styles.accountProfileCardLayout}>
+              <View style={styles.accountCardLeft}>
+                <Text style={styles.accountConnectedLabel}>
+                  🔒 SECURELY REGISTERED AS
+                </Text>
+                <Text style={styles.accountEmailDisplay}>
+                  {currentUser.email}
+                </Text>
+              </View>
 
-        {/* --- 2. METRICS VISUALISATION CARD --- */}
-        <View style={styles.sectionWrapper}>
-          <Text style={styles.sectionLabelText}>Game Format Overview</Text>
-          <MatchMetricsCard
-            teamName={activeTeamName}
-            matchConfig={matchConfig}
-            currentTeamPlayers={currentTeamPlayers}
-            targetPlaytime={targetPlaytime}
-            optimalSubGroup={optimalSubGroup}
-            rotationInterval={rotationInterval}
-            onToggleGoalie={() =>
-              updateMatchConfig({
-                includeGoalie: !matchConfig.includeGoalie,
-              })
-            }
-            onOpenSettings={() => {}}
-            renderSettingsDropdown={null}
-            hideEditActions={true} // 🟢 Automatically strips out the edit buttons cleanly!
-          />
+              <View style={styles.accountActionsVerticalColumn}>
+                <TouchableOpacity
+                  style={styles.signOutActionButtonRow}
+                  onPress={handleSignOutPress}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.signOutTextLabelText}>Sign Out</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.deleteAccountComplianceRow}
+                  onPress={handleDeleteAccountPress}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.deleteAccountTextAction}>
+                    Delete Account
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.accountConnectPromptCard}
+              onPress={() => setAuthSheetVisible(true)}
+              activeOpacity={0.85}
+            >
+              <View style={styles.accountCardLeft}>
+                <Text style={styles.accountDisconnectedLabel}>
+                  ⚠️ FREE CLOUD STORAGE
+                </Text>
+                <Text style={styles.accountPromptMainText}>
+                  Regsiter to Save Stats to the Cloud
+                </Text>
+              </View>
+              <View style={styles.connectCTAButton}>
+                <Text style={styles.connectCTAText}>Register Account</Text>
+              </View>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* --- 3. DESTRUCTIVE EMERGENCY RESET CONTROLS --- */}
@@ -172,19 +304,25 @@ export default function MatchSettingsScreen() {
         </View>
       </ScrollView>
 
-      {/* --- 📦 THE INTEGRATED MOUNTED REVENUECAT PAYMENT MODAL INTERRUPT LAYER --- */}
+      {/* --- MOUNTED OVERLAY DRAWER MODULE LINKS --- */}
       <MonetisationStoreModal
         visible={storeModalVisible}
         onClose={() => setStoreModalVisible(false)}
-        isHardStop={false}
       />
 
-      <Text style={{ color: "#FFF", padding: 16 }}>
-        Your Existing Settings Elements...
-      </Text>
-
-      {/* 🛡️ Only mounts and runs on your local development machine */}
-      {__DEV__ && <DatabaseDiagnostics />}
+      <GlobalAuthSheet
+        visible={authSheetVisible}
+        promptMessage="Link your NextSub profile to access live cloud history snapshots across all multiple active devices."
+        onClose={() => setAuthSheetVisible(false)}
+        onAuthSuccess={(uId) => {
+          setAuthSheetVisible(false);
+          Alert.alert(
+            "Success",
+            "Profile successfully linked to the NextSub Cloud pipeline!",
+          );
+        }}
+        onGuestBypass={() => setAuthSheetVisible(false)}
+      />
     </View>
   );
 }
@@ -216,14 +354,6 @@ const styles = StyleSheet.create({
     gap: 20,
     paddingBottom: 120,
   },
-  premiumCardLeft: {
-    gap: 4,
-  },
-  premiumCardStatus: {
-    color: "#38BDF8",
-    fontSize: 13,
-    fontWeight: "600",
-  },
   sectionWrapper: {
     gap: 8,
   },
@@ -251,7 +381,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 18,
     borderWidth: 1,
-    borderColor: "#334155", // Subtle default border
+    borderColor: "#334155",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -259,7 +389,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   premiumActiveCardBorder: {
-    borderColor: "#EAB308", // Glow alert yellow when pro status is live
+    borderColor: "#EAB308",
   },
   premiumCardLeftColumn: {
     flex: 1,
@@ -272,7 +402,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   premiumCardTitle: {
-    color: "#38BDF8", // Accent light blue subheader label
+    color: "#38BDF8",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1,
@@ -296,7 +426,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   premiumCardStatusSubtext: {
-    color: "#94A3B8", // Soft slate grey for readable explanations
+    color: "#94A3B8",
     fontSize: 13,
     fontWeight: "500",
     marginTop: 2,
@@ -304,7 +434,7 @@ const styles = StyleSheet.create({
   premiumCardRightAction: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#0F172A", // Dark contrast cut-out button box
+    backgroundColor: "#0F172A",
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 10,
@@ -314,7 +444,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   premiumCardButtonText: {
-    color: "#EAB308", // Highlight yellow action text
+    color: "#EAB308",
     fontWeight: "800",
     fontSize: 12,
     textTransform: "uppercase",
@@ -325,20 +455,152 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 14,
   },
-  /* ➕ ADDED: Danger Zone Button Styling matches deep-dark UI profiles */
+  accountProfileCard: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#1E293B",
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#334155",
+  },
+  accountConnectPromptCard: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#1E293B",
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#38BDF8",
+    borderStyle: "dashed",
+  },
+  accountCardLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  accountConnectedLabel: {
+    color: "#10B981",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  accountDisconnectedLabel: {
+    color: "#F59E0B",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  accountEmailDisplay: {
+    color: "#F8FAFC",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  accountPromptMainText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  signOutBtnRow: {
+    backgroundColor: "#7F1D1D",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#EF4444",
+  },
+  signOutTextAction: {
+    color: "#FEE2E2",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  connectCTAButton: {
+    backgroundColor: "#0284C7",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+  },
+  connectCTAText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
   discardButtonBox: {
-    backgroundColor: "#1E1B4B", // Midnight Burgundy tint variant
+    backgroundColor: "#1E1B4B",
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#991B1B", // Dark Crimson outline
+    borderColor: "#991B1B",
   },
   discardButtonText: {
-    color: "#FCA5A5", // Soft Rose text for readability against dark backgrounds
+    color: "#FCA5A5",
     fontSize: 14,
     fontWeight: "700",
     letterSpacing: 0.2,
   },
+  accountProfileCardLayout: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#1E293B",
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#334155",
+    gap: 12,
+  },
+  accountActionsVerticalColumn: {
+    gap: 8,
+    alignItems: "flex-end",
+  },
+  signOutActionButtonRow: {
+    backgroundColor: "#1E293B",
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#EAB308", // Highlight yellow token trace
+    minWidth: 110,
+    alignItems: "center",
+  },
+  signOutTextLabelText: {
+    color: "#EAB308",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  deleteAccountComplianceRow: {
+    backgroundColor: "#7F1D1D", // Dark burgundy background element profile
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#EF4444", // Deep red token frame
+    minWidth: 110,
+    alignItems: "center",
+  },
+  deleteAccountTextAction: {
+    color: "#FEE2E2", // Soft pastel rose link tone
+    fontSize: 12,
+    fontWeight: "700",
+  },
 });
+
+/* --- 📦 THE INTEGRATED MOUNTED REVENUECAT PAYMENT MODAL INTERRUPT LAYER --- */
+
+/*
+<MonetisationStoreModal
+visible={storeModalVisible}
+onClose={() => setStoreModalVisible(false)}
+isHardStop={false}
+/>
+
+<Text style={{ color: "#FFF", padding: 16 }}>
+Your Existing Settings Elements...
+</Text>
+
+{/* 🛡️ Only mounts and runs on your local development machine }
+{__DEV__ && <DatabaseDiagnostics />}
+*/
