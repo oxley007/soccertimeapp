@@ -2,7 +2,7 @@
   "expo": {
     "name": "NextSub",
     "slug": "NextSub",
-    "version": "3.0.4",
+    "version": "3.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "nextsub",
@@ -10,16 +10,15 @@
     "ios": {
       "icon": "./assets/icon.png",
       "bundleIdentifier": "com.4dot6.soccertimeapp",
-      "buildNumber": "83",
+      "buildNumber": "86",
       "googleServicesFile": "./GoogleService-Info.plist",
-      "assets": ["./Products.storekit", "./Products.storekit"],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.soccertimeapp",
-      "versionCode": 83,
+      "versionCode": 86,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0F172A",
@@ -70,6 +69,12 @@
         "projectId": "fc17473d-8a52-4c28-b1c4-f8455a329c5c"
       }
     },
-    "owner": "4dot6"
+    "owner": "4dot6",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/fc17473d-8a52-4c28-b1c4-f8455a329c5c"
+    }
   }
 }
