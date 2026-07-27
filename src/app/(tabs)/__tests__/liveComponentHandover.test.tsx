@@ -2,6 +2,82 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { usePlayerStore } from "../../../store/usePlayerStore";
 import LiveMatchCenterScreen from "../live";
 
+// 🦄 COMPLETE SELF-CONTAINED JEST MOCK FOR UNISTYLES V3 (Zero Native File Evaluation)
+jest.mock("react-native-unistyles", () => {
+  return {
+    StyleSheet: {
+      configure: jest.fn(),
+      create: (stylesFactory: any) => {
+        const mockTheme = {
+          colors: {
+            background: "#0b1326",
+            surface: "#131b2e",
+            textPrimary: "#FFFFFF",
+            textSecondary: "#94A3B8",
+            border: "#31394d",
+            inputBg: "#060e20",
+            primaryActionBlue: "#d7ff00",
+            accentLightBlue: "#39FF14",
+            alertYellow: "#EAB308",
+            featureOrange: "#F97316",
+            danger: "#ef4444",
+          },
+          margins: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+        };
+        const styles =
+          typeof stylesFactory === "function"
+            ? stylesFactory(mockTheme)
+            : stylesFactory;
+
+        return new Proxy(styles, {
+          get: (target, prop) => {
+            if (typeof target[prop] === "function") {
+              return target[prop];
+            }
+            return target[prop] || {};
+          },
+        });
+      },
+    },
+    UnistylesRuntime: {
+      setTheme: jest.fn(),
+      hasBreakpoint: jest.fn(() => false),
+      get breakpoint() {
+        return "xs";
+      },
+      get themeName() {
+        return "dark";
+      },
+    },
+    useUnistyles: () => ({
+      theme: {
+        colors: {
+          background: "#0b1326",
+          surface: "#131b2e",
+          textPrimary: "#FFFFFF",
+          textSecondary: "#94A3B8",
+          border: "#31394d",
+          inputBg: "#060e20",
+          primaryActionBlue: "#d7ff00",
+          accentLightBlue: "#39FF14",
+          alertYellow: "#EAB308",
+          featureOrange: "#F97316",
+          danger: "#ef4444",
+        },
+        margins: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+      },
+      breakpoint: "xs",
+    }),
+  };
+});
+
+// Completely suppress C++ dependency checks for node environments
+jest.mock("react-native-nitro-modules", () => ({
+  NitroModules: {
+    createHybridObject: jest.fn(() => ({})),
+  },
+}));
+
 // Mock the external analytics tracking wrapper
 jest.mock("../../../services/analytics", () => ({
   analyticsService: {
@@ -28,12 +104,14 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        homeScore: 0,
+        awayScore: 0,
+        lastTimestamp: null,
       },
     });
 
     render(<LiveMatchCenterScreen />);
 
-    // The finish game action element must not exist on-screen mid-game
     const finishBtn = screen.queryByText("🏁 FINISH GAME & VIEW STATS");
     expect(finishBtn).toBeNull();
   });
@@ -49,19 +127,19 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
         currentPeriod: 2,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
+        homeScore: 0,
+        awayScore: 0,
+        lastTimestamp: null,
       },
     });
 
     render(<LiveMatchCenterScreen />);
 
-    // Assert SR-1: Dynamic button trigger displays perfectly at full-time
     const finishBtn = screen.getByText("🏁 FINISH GAME & VIEW STATS");
     expect(finishBtn).toBeTruthy();
 
-    // Act: Tap button to activate SR-3 dashboard panel visibility
     fireEvent.press(finishBtn);
 
-    // Assert SR-3: Overview container title text shows up successfully
     const modalTitle = screen.getByText("Post-Game Performance Summary");
     expect(modalTitle).toBeTruthy();
   });

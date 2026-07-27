@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { Dimensions, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hook weight
+import { StyleSheet } from "react-native-unistyles";
 import {
   FootballPosition,
   PitchSlotCoordinate,
@@ -56,6 +58,13 @@ export function TacticalMatchPitch({
           collapsable={false}
           onLayout={handlePitchLayout}
         >
+          {/* 🎯 RADIAL FIELD VIBE GRADIENT ACCENT OVERLAY */}
+          <View
+            style={styles.pitchRadialGradientOverlay}
+            pointerEvents="none"
+          />
+
+          {/* Native-Thread Grass Field Markings Layers */}
           <View style={styles.pitchMarkingsAbsoluteLayer} pointerEvents="none">
             <View style={styles.halfWayLine} />
             <View style={styles.centerCircleWrapper}>
@@ -146,10 +155,16 @@ export function TacticalMatchPitch({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 12, backgroundColor: "#0F172A" },
+// ==========================================
+// 🛠️ TYPE-SAFE UNISTYLES V3 STYLESHEET
+// ==========================================
+const styles = StyleSheet.create((theme) => ({
+  container: {
+    padding: 12,
+    backgroundColor: theme.colors.background, // Deep Space Navy: #0b1326
+  },
   sectionTitle: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast
     fontSize: 13,
     fontWeight: "bold",
     marginVertical: 10,
@@ -163,27 +178,38 @@ const styles = StyleSheet.create({
     zIndex: 50,
   },
   pitchContainer: {
-    backgroundColor: "#15803d",
+    backgroundColor: "#133a27", // Outer perimeter fallback dark pitch color (#133a27)
     borderRadius: 8,
     paddingTop: 4,
     paddingBottom: 12,
     paddingHorizontal: 4,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.8)",
+    borderColor: theme.colors.primaryActionBlue,
     marginBottom: 16,
     height: 260,
     position: "relative",
-    overflow: "visible",
+    overflow: "hidden",
+  },
+  pitchRadialGradientOverlay: {
+    position: "absolute",
+    top: -50,
+    bottom: -50,
+    left: -50,
+    right: -50,
+    backgroundColor: "#1e5338", // Inner radiant canvas hotspot center (#1e5338)
+    opacity: 0.85,
+    borderRadius: 9999, // Simulates the soft radial falloff arc natively
+    zIndex: 0,
   },
   benchContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
     borderRadius: 8,
     padding: 10,
     minHeight: 80,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // #31394d
     overflow: "visible",
   },
   pitchMarkingsAbsoluteLayer: {
@@ -192,15 +218,15 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 40,
     right: 0,
-    zIndex: 0,
+    zIndex: 1,
   },
   halfWayLine: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    height: 3,
-    backgroundColor: "rgba(255,255,255,0.45)",
+    height: 2,
+    backgroundColor: "rgba(255,255,255,0.35)",
   },
   centerCircleWrapper: {
     position: "absolute",
@@ -218,8 +244,8 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.45)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
     backgroundColor: "transparent",
   },
   penaltyArcWrapper: {
@@ -238,8 +264,8 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.45)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
     backgroundColor: "transparent",
   },
   penaltyAreaBox: {
@@ -249,10 +275,10 @@ const styles = StyleSheet.create({
     width: 170,
     height: 64,
     marginLeft: -85,
-    borderTopWidth: 2,
-    borderLeftWidth: 2,
-    borderRightWidth: 2,
-    borderColor: "rgba(255,255,255,0.45)",
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderRightWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
     backgroundColor: "transparent",
   },
   goalAreaBox: {
@@ -262,10 +288,10 @@ const styles = StyleSheet.create({
     width: 80,
     height: 22,
     marginLeft: -40,
-    borderTopWidth: 2,
-    borderLeftWidth: 2,
-    borderRightWidth: 2,
-    borderColor: "rgba(255,255,255,0.45)",
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderRightWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
     backgroundColor: "transparent",
   },
   rowContainer: {
@@ -273,7 +299,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     height: 56,
     marginVertical: 4,
-    zIndex: 1,
+    zIndex: 2,
   },
   rowLabelContainer: {
     width: 40,
@@ -281,7 +307,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowLabel: {
-    color: "rgba(255,255,255,0.7)",
+    color: "rgba(255,255,255,0.75)",
     fontSize: 10,
     fontWeight: "bold",
   },
@@ -291,12 +317,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   gridSlot: {
-    width: (Dimensions.get("window").width - 72) / 7,
+    width: "13%",
     height: 44,
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    borderColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -308,9 +334,9 @@ const styles = StyleSheet.create({
     overflow: "visible",
   },
   emptySlotText: {
-    color: "rgba(255,255,255,0.2)",
-    fontSize: 16,
-    fontWeight: "300",
+    color: "rgba(255, 255, 255, 0.4)", // 🎯 FIX: Returned slot markers safely back to high-contrast white
+    fontSize: 14,
+    fontWeight: "400",
   },
   emptyBenchText: {
     color: "#64748B",
@@ -320,4 +346,4 @@ const styles = StyleSheet.create({
     width: "100%",
     marginTop: 20,
   },
-});
+}));

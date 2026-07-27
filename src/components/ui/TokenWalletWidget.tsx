@@ -1,5 +1,7 @@
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hook weight
+import { StyleSheet } from "react-native-unistyles";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 interface TokenWalletWidgetProps {
@@ -18,45 +20,43 @@ export const TokenWalletWidget: React.FC<TokenWalletWidgetProps> = ({
       onPress={onOpenStore}
       activeOpacity={0.7}
     >
-      <View
-        style={[
-          styles.badge,
-          isSubscribed ? styles.subBadge : styles.tokenBadge,
-        ]}
-      >
+      <View style={styles.badge(isSubscribed)}>
         {isSubscribed ? (
           <Text style={styles.text}>🌟 PRO ACTIVE</Text>
         ) : (
-          <Text style={styles.text}>🪙x{tokens}</Text>
+          <Text style={styles.text}>🪙 x{tokens}</Text>
         )}
       </View>
     </TouchableOpacity>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   container: {
     alignSelf: "flex-start",
   },
-  badge: {
+  badge: (isSubscribed: boolean) => ({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
+    // Context-Aware Wallet Backgrounds:
+    backgroundColor: isSubscribed
+      ? theme.colors.primaryActionBlue // Glowing Volt Highlight badge: #d7ff00
+      : theme.colors.surface, // Deep Space Surface: #131b2e
+    borderWidth: 1,
+    borderColor: isSubscribed
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
     shadowRadius: 1.41,
     elevation: 2,
-  },
-  tokenBadge: {
-    backgroundColor: "#1E293B",
-  },
-  subBadge: {
-    backgroundColor: "#059669",
-  },
+  }),
   text: {
-    color: "#FFFFFF",
+    // Dynamically contrast text to dark navy if sitting on top of the bright volt fill layer
+    color: theme.colors.textPrimary,
     fontWeight: "bold",
     fontSize: 13,
   },
-});
+}));

@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+// 🦄 Unistyles v3: Pure 1:1 Replacement of React Native's StyleSheet without hook overhead
+import { StyleSheet } from "react-native-unistyles";
 import { PositionChip } from "../../components/ui/PositionChip";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import {
@@ -19,9 +20,6 @@ import {
 } from "../../types/player";
 import { calculateChartSegments } from "../../utils/statsHelpers";
 
-// ❌ REMOVED CRASHING SYNCHRONOUS GLOBAL CONNECTION OUT OF THE ROOT:
-// const db = SQLite.openDatabaseSync("team_stats.db");
-
 export default function PlayerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -29,7 +27,6 @@ export default function PlayerProfileScreen() {
 
   const player = store.players.find((p) => p.id === id);
 
-  // 1️⃣ CORE FORM CONTROLLER HOOK STATES
   const [name, setName] = useState("");
   const [jersey, setJersey] = useState("");
   const [selectedPositions, setSelectedPositions] = useState<
@@ -39,7 +36,6 @@ export default function PlayerProfileScreen() {
     null,
   );
 
-  // 🎒 Local SQLite history array hook state
   const [sqliteHistory, setSqliteHistory] = useState<
     HistoricalPlayerMatchStats[]
   >([]);
@@ -59,16 +55,11 @@ export default function PlayerProfileScreen() {
       });
       setSelectedPositions(combined);
 
-      // 💡 1. Capture the ID in a stable, guaranteed local variable
       const targetPlayerId = player.id;
 
-      // 🔄 Instantly pull player history records out from SQLite asynchronously
       async function fetchPlayerHistory() {
         try {
-          // ⚡ Open connection safely via the non-blocking async method
           const db = await SQLite.openDatabaseAsync("team_stats.db");
-
-          // 📝 Safe from undefined check errors using the local scope variable
           const rows = await db.getAllAsync<any>(
             "SELECT id, matchId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
             [targetPlayerId],
@@ -119,13 +110,9 @@ export default function PlayerProfileScreen() {
     "Forward",
   ];
 
-  // 📊 HISTORICAL METRICS SUMMATION ENGINE
   const totalMatchesCount = sqliteHistory.length;
-
-  // 📈 LIFETIME SEASON CHART DISTRIBUTION RATIO USING THE SHARED UTIL
   const chartSegments = calculateChartSegments(sqliteHistory);
 
-  // ⚡ HANDLERS
   const handleTogglePosition = (pos: FootballPosition) => {
     if (selectedPositions.includes(pos)) {
       setSelectedPositions(selectedPositions.filter((p) => p !== pos));
@@ -165,7 +152,7 @@ export default function PlayerProfileScreen() {
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
-          <Ionicons name="arrow-back" size={22} color="#38BDF8" />
+          <Ionicons name="arrow-back" size={22} color="#39FF14" />
           <Text style={styles.backButtonText}>Back to Roster</Text>
         </TouchableOpacity>
       </View>
@@ -189,13 +176,7 @@ export default function PlayerProfileScreen() {
             {chartSegments.map((seg, idx) => (
               <View
                 key={idx}
-                style={{
-                  width: `${seg.percentage}%`,
-                  backgroundColor: seg.color,
-                  height: "100%",
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
+                style={styles.chartSegmentFill(seg.percentage, seg.color)}
               >
                 {seg.percentage > 12 && (
                   <Text style={styles.chartBarText}>{seg.percentage}%</Text>
@@ -207,9 +188,7 @@ export default function PlayerProfileScreen() {
           <View style={styles.chartLegendRow}>
             {chartSegments.map((seg, idx) => (
               <View key={idx} style={styles.legendItem}>
-                <View
-                  style={[styles.legendDot, { backgroundColor: seg.color }]}
-                />
+                <View style={styles.legendDot(seg.color)} />
                 <Text style={styles.legendText}>
                   {seg.label} ({seg.percentage}%)
                 </Text>
@@ -223,14 +202,14 @@ export default function PlayerProfileScreen() {
           <Text style={styles.metricLabel}>Identity Configurations:</Text>
           <View style={styles.inputRow}>
             <TextInput
-              style={[styles.input, { flex: 3 }]}
+              style={styles.nameInput}
               placeholder="Player Name"
               value={name}
               onChangeText={setName}
               placeholderTextColor="#64748B"
             />
             <TextInput
-              style={[styles.input, { flex: 1, textAlign: "center" }]}
+              style={styles.jerseyInput}
               placeholder="No."
               value={jersey}
               onChangeText={setJersey}
@@ -274,16 +253,18 @@ export default function PlayerProfileScreen() {
           {/* --- INTERACTION CONTROL SELECTION --- */}
           <View style={styles.btnActionContainer}>
             <TouchableOpacity
-              style={[styles.dialogBtn, { backgroundColor: "#475569" }]}
+              style={styles.cancelBtn}
               onPress={() => router.back()}
+              activeOpacity={0.7}
             >
-              <Text style={styles.btnText}>Cancel</Text>
+              <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.dialogBtn, { backgroundColor: "#0284C7" }]}
+              style={styles.saveBtn}
               onPress={handleFormSubmit}
+              activeOpacity={0.7}
             >
-              <Text style={styles.btnText}>Save Changes</Text>
+              <Text style={styles.saveBtnText}>Save Changes</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -292,18 +273,18 @@ export default function PlayerProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   container: {
     flex: 1,
-    backgroundColor: "#0F172A", // Slate Dark Canvas
+    backgroundColor: theme.colors.background, // Deep Space Navy Canvas: #0b1326
   },
   topNavigationHeaderBar: {
-    backgroundColor: "#1E293B", // Card Surface Box
+    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
     paddingTop: 48,
     paddingBottom: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: theme.margins.md,
     borderBottomWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // Bright Structural Border: #31394d
     flexDirection: "row",
     alignItems: "center",
   },
@@ -313,13 +294,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   backButtonText: {
-    color: "#38BDF8", // Accent Light Blue
+    color: theme.colors.accentLightBlue, // Vibrant Neon Green Trigger: #39FF14
     fontSize: 15,
     fontWeight: "500",
   },
   contentContainer: {
-    padding: 16,
-    gap: 16,
+    padding: theme.margins.md,
+    gap: theme.margins.md,
   },
   errorText: {
     color: "#64748B",
@@ -328,14 +309,14 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   contentCardBox: {
-    backgroundColor: "#1E293B", // Card Surface Box
+    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
     borderRadius: 8,
-    padding: 16,
+    padding: theme.margins.md,
     borderWidth: 1,
-    borderColor: "#293548",
+    borderColor: theme.colors.border,
   },
   metricLabel: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Configuration: #94A3B8
     fontSize: 11,
     fontWeight: "700",
     marginBottom: 10,
@@ -348,16 +329,16 @@ const styles = StyleSheet.create({
   },
   statMiniBox: {
     flex: 1,
-    backgroundColor: "#0F172A", // Slate Dark Canvas
+    backgroundColor: "#060e20", // Dark brand input field canvas
     borderRadius: 6,
     paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#1E293B",
+    borderColor: theme.colors.border,
   },
   statNumericValueText: {
-    color: "#38BDF8", // Accent Light Blue
+    color: theme.colors.accentLightBlue, // Vibrant Neon Green: #39FF14
     fontSize: 18,
     fontWeight: "700",
   },
@@ -372,11 +353,19 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: "hidden",
     flexDirection: "row",
-    backgroundColor: "#0F172A",
+    backgroundColor: "#060e20",
     marginBottom: 8,
   },
+  // ⚡ Pure C++ Argument Injection handling dynamic runtime width and color structures natively
+  chartSegmentFill: (percentage: number, color: string) => ({
+    width: `${percentage}%`,
+    backgroundColor: color,
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  }),
   chartBarText: {
-    color: "#0F172A", // Slate Dark Canvas contrast
+    color: "#0b1326", // Deep space navy contrast overlay text
     fontSize: 10,
     fontWeight: "700",
   },
@@ -390,13 +379,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  legendDot: {
+  legendDot: (color: string) => ({
     width: 8,
     height: 8,
     borderRadius: 4,
-  },
+    backgroundColor: color,
+  }),
   legendText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 11,
   },
   inputRow: {
@@ -404,14 +394,26 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 16,
   },
-  input: {
-    backgroundColor: "#0F172A",
+  nameInput: {
+    flex: 3,
+    backgroundColor: "#060e20", // Dark brand input field canvas
     borderRadius: 6,
     padding: 12,
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary,
     fontSize: 14,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
+  },
+  jerseyInput: {
+    flex: 1,
+    textAlign: "center",
+    backgroundColor: "#060e20",
+    borderRadius: 6,
+    padding: 12,
+    color: theme.colors.textPrimary,
+    fontSize: 14,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   positionSelectorRow: {
     flexDirection: "row",
@@ -424,16 +426,30 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 8,
   },
-  dialogBtn: {
+  cancelBtn: {
     flex: 1,
+    backgroundColor: "#475569",
     paddingVertical: 12,
-    borderRadius: 6,
+    borderRadius: 4, // Unified structural 'rounded-custom' custom rule
     alignItems: "center",
     justifyContent: "center",
   },
-  btnText: {
-    color: "#F8FAFC",
+  saveBtn: {
+    flex: 1,
+    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Green Action Trigger: #39FF14
+    paddingVertical: 12,
+    borderRadius: 4, // Unified structural 'rounded-custom' custom rule
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelBtnText: {
+    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "600",
   },
-});
+  saveBtnText: {
+    color: theme.colors.background, // Strict deep dark navy overlap text override: #0b1326
+    fontSize: 14,
+    fontWeight: "600",
+  },
+}));

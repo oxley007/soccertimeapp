@@ -1,24 +1,22 @@
-import * as SQLite from "expo-sqlite"; // 👈 1. Import SQLite
+import * as SQLite from "expo-sqlite";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
   Modal,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hooks
+import { StyleSheet } from "react-native-unistyles";
 import {
   FootballPosition,
   HistoricalPlayerMatchStats,
   Player,
 } from "../../types/player";
-import { calculateChartSegments } from "../../utils/statsHelpers"; // 👈 2. Import shared chart engine
+import { calculateChartSegments } from "../../utils/statsHelpers";
 import { PositionChip } from "../ui/PositionChip";
-
-// ❌ REMOVED CRASHING SYNCHRONOUS GLOBAL CONNECTION OUT OF THE ROOT LEVEL:
-// const db = SQLite.openDatabaseSync("team_stats.db");
 
 interface ModalPanelProps {
   player: Player;
@@ -42,7 +40,6 @@ export function PlayerMetricsEditModal({
     player.primaryPosition,
   );
 
-  // 🎒 4. Local state array for historical storage data
   const [sqliteHistory, setSqliteHistory] = useState<
     HistoricalPlayerMatchStats[]
   >([]);
@@ -54,11 +51,9 @@ export function PlayerMetricsEditModal({
     "Forward",
   ];
 
-  // Sync basic profile attributes and fetch history from phone storage when modal appears
   useEffect(() => {
     let isMounted = true;
 
-    // 1️⃣ Handle immediate metadata assignment instantly
     setName(player.name);
     setJersey(player.jerseyNumber);
     setPreferredRole(player.primaryPosition);
@@ -70,19 +65,13 @@ export function PlayerMetricsEditModal({
     });
     setSelectedPositions(combined);
 
-    // 💡 Capture player.id in a local, guaranteed reference pointer to bypass TypeScript undefined warning limits
     const targetPlayerId = player.id;
 
-    // 2️⃣ 🚀 DEFENSIVE ASYNC ISOLATOR: Execute SQLite records lookup on a non-blocking background promise thread
     async function fetchHistoricalRecordsAsync() {
       if (!visible || !targetPlayerId) return;
 
       try {
-        // Safe asynchronous database reference accessor invocation
         const asyncDb = await SQLite.openDatabaseAsync("team_stats.db");
-
-        // Swapped getAllSync -> getAllAsync to keep Hermes bytecode execution completely stable
-        // Explicitly listed keys to optimize parsing performance
         const rows = await asyncDb.getAllAsync<any>(
           "SELECT id, matchId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
           [targetPlayerId],
@@ -117,7 +106,6 @@ export function PlayerMetricsEditModal({
     };
   }, [player, visible]);
 
-  // 📈 6. Compute charts using the shared external module pointed at sqlite data
   const chartSegments = React.useMemo(() => {
     return calculateChartSegments(sqliteHistory);
   }, [sqliteHistory]);
@@ -169,13 +157,7 @@ export function PlayerMetricsEditModal({
             {chartSegments.map((seg, idx) => (
               <View
                 key={idx}
-                style={{
-                  width: `${seg.percentage}%`,
-                  backgroundColor: seg.color,
-                  height: "100%",
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
+                style={modalStyles.chartSegmentFill(seg.percentage, seg.color)}
               >
                 {seg.percentage > 12 && (
                   <Text style={modalStyles.chartBarText}>
@@ -189,12 +171,7 @@ export function PlayerMetricsEditModal({
           <View style={modalStyles.chartLegendRow}>
             {chartSegments.map((seg, idx) => (
               <View key={idx} style={modalStyles.legendItem}>
-                <View
-                  style={[
-                    modalStyles.legendDot,
-                    { backgroundColor: seg.color },
-                  ]}
-                />
+                <View style={modalStyles.legendDot(seg.color)} />
                 <Text style={modalStyles.legendText}>
                   {seg.label} ({seg.percentage}%)
                 </Text>
@@ -204,14 +181,14 @@ export function PlayerMetricsEditModal({
 
           <View style={modalStyles.inputRow}>
             <TextInput
-              style={[modalStyles.input, { flex: 3 }]}
+              style={modalStyles.nameInput}
               placeholder="Name"
               value={name}
               onChangeText={setName}
               placeholderTextColor="#64748B"
             />
             <TextInput
-              style={[modalStyles.input, { flex: 1, textAlign: "center" }]}
+              style={modalStyles.jerseyInput}
               placeholder="No."
               value={jersey}
               onChangeText={setJersey}
@@ -251,17 +228,19 @@ export function PlayerMetricsEditModal({
               );
             })}
           </View>
-
+          {/* --- INTERACTION CONTROL SELECTION --- */}
           <View style={modalStyles.btnActionContainer}>
             <TouchableOpacity
-              style={[modalStyles.dialogBtn, { backgroundColor: "#475569" }]}
+              style={modalStyles.cancelBtn}
               onPress={onClose}
+              activeOpacity={0.7}
             >
               <Text style={modalStyles.btnText}>Dismiss</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[modalStyles.dialogBtn, { backgroundColor: "#0284C7" }]}
+              style={modalStyles.saveBtn}
               onPress={handleFormSubmit}
+              activeOpacity={0.7}
             >
               <Text style={modalStyles.btnText}>Save Profile</Text>
             </TouchableOpacity>
@@ -272,37 +251,64 @@ export function PlayerMetricsEditModal({
   );
 }
 
-const modalStyles = StyleSheet.create({
+// =======================================================
+// 🦄 UPDATED PRODUCTION UNISTYLES V3 STYLESHEET REGISTRY
+// =======================================================
+const modalStyles = StyleSheet.create((theme) => ({
   modalBlurOverlayContainer: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
   },
+  modalContentCard: {
+    width: "100%",
+    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
+    borderRadius: 12,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: theme.colors.border, // Bright Structural Border: #31394d
+  },
   modalHeaderTitle: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast
     fontSize: 16,
     fontWeight: "bold",
     marginBottom: 14,
     textAlign: "center",
   },
   metricLabel: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Text: #94A3B8
     fontSize: 12,
     fontWeight: "600",
     marginTop: 12,
     marginBottom: 6,
   },
-  inputRow: { flexDirection: "row", gap: 8, marginVertical: 10 },
-  input: {
-    backgroundColor: "#0F172A",
-    color: "#F8FAFC",
+  inputRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginVertical: 10,
+  },
+  nameInput: {
+    flex: 3,
+    backgroundColor: "#060e20", // brand-input dark canvas background
+    color: theme.colors.textPrimary,
     padding: 12,
-    borderRadius: 6,
+    borderRadius: 4, // Aligned with 'rounded-custom' token rule
     fontSize: 15,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
+  },
+  jerseyInput: {
+    flex: 1,
+    textAlign: "center",
+    backgroundColor: "#060e20",
+    color: theme.colors.textPrimary,
+    padding: 12,
+    borderRadius: 4,
+    fontSize: 15,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   positionSelectorRow: {
     flexDirection: "row",
@@ -310,19 +316,28 @@ const modalStyles = StyleSheet.create({
     gap: 4,
     marginVertical: 4,
   },
-  btnActionContainer: { flexDirection: "row", gap: 8, marginTop: 18 },
-  dialogBtn: { flex: 1, padding: 14, borderRadius: 6, alignItems: "center" },
-  btnText: { color: "#fff", fontSize: 14, fontWeight: "700" },
   chartTrackBar: {
     height: 26,
     width: "100%",
-    backgroundColor: "#0F172A",
+    backgroundColor: "#060e20",
     borderRadius: 6,
     flexDirection: "row",
     overflow: "hidden",
     marginVertical: 4,
   },
-  chartBarText: { color: "#fff", fontSize: 10, fontWeight: "bold" },
+  // ⚡ Pure C++ Dynamic Selector arguments for direct compilation tracking lookup
+  chartSegmentFill: (percentage: number, color: string) => ({
+    width: `${percentage}%`,
+    backgroundColor: color,
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  }),
+  chartBarText: {
+    color: "#0b1326", // Deep space navy contrast text label override
+    fontSize: 10,
+    fontWeight: "bold",
+  },
   chartLegendRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -330,15 +345,44 @@ const modalStyles = StyleSheet.create({
     marginTop: 6,
     justifyContent: "center",
   },
-  legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { color: "#64748B", fontSize: 10, fontWeight: "500" },
-  modalContentCard: {
-    width: "100%",
-    backgroundColor: "#1E293B",
-    borderRadius: 12,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: "#334155",
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
-});
+  legendDot: (color: string) => ({
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: color,
+  }),
+  legendText: {
+    color: "#64748B",
+    fontSize: 10,
+    fontWeight: "500",
+  },
+  btnActionContainer: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 18,
+  },
+  cancelBtn: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 4, // 'rounded-custom' layout rule
+    alignItems: "center",
+    backgroundColor: "#475569",
+  },
+  saveBtn: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 4,
+    alignItems: "center",
+    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Green Action Trigger: #39FF14
+  },
+  btnText: {
+    color: "#333",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+}));

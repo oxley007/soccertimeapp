@@ -4,13 +4,12 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MatchMetricsCard } from "../../components/match/MatchMetricsCard";
-import { MatchSettingsModal } from "../../components/match/MatchSettingsModal";
+// Remove createStyleSheet and useStyles. Import StyleSheet directly.
+import { StyleSheet } from "react-native-unistyles";
 import { PlayerCardItem } from "../../components/roster/PlayerCardItem";
 import { PlayerFormPanel } from "../../components/roster/PlayerFormPanel";
 import { TeamWorkspacePanel } from "../../components/team/TeamWorkspacePanel";
@@ -146,7 +145,8 @@ export default function RosterSetupScreen() {
             contentContainerStyle={styles.listContainer}
             ListHeaderComponent={
               currentTeamPlayers && currentTeamPlayers.length > 0 ? (
-                <View style={{ marginBottom: 12 }}>
+                // Refactored: Removed inline style bundle
+                <View style={styles.headerSpacer}>
                   <Text style={styles.sectionHeading}>
                     Registered Squad Members (Tap player to edit)
                   </Text>
@@ -158,7 +158,6 @@ export default function RosterSetupScreen() {
                 No players on this roster yet. Add squad members below!
               </Text>
             }
-            // Inside your index.tsx layout view:
             renderItem={({ item }) => (
               <PlayerCardItem
                 player={item}
@@ -169,43 +168,14 @@ export default function RosterSetupScreen() {
               />
             )}
             ListFooterComponent={
-              <View style={{ marginTop: 12 }}>
+              // Refactored: Removed inline style bundle
+              <View style={styles.footerSpacer}>
                 <PlayerFormPanel
                   editingPlayerId={editingPlayerId}
                   players={allPlayers}
                   onSavePlayer={handleSaveOrUpdatePlayer}
                   onCancel={() => setEditingPlayerId(null)}
                 />
-
-                <View style={{ marginTop: 0 }}>
-                  <MatchMetricsCard
-                    teamName={activeTeamName}
-                    matchConfig={matchConfig}
-                    currentTeamPlayers={currentTeamPlayers}
-                    targetPlaytime={targetPlaytime}
-                    optimalSubGroup={optimalSubGroup}
-                    rotationInterval={rotationInterval}
-                    onToggleGoalie={() =>
-                      updateMatchConfig({
-                        includeGoalie: !matchConfig.includeGoalie,
-                      })
-                    }
-                    onOpenSettings={() => setShowSettings(!showSettings)}
-                    renderSettingsDropdown={
-                      showSettings ? (
-                        <MatchSettingsModal
-                          matchConfig={matchConfig}
-                          currentTeamPlayers={currentTeamPlayers}
-                          onApplySettings={handleApplySettings}
-                          onUpdateSubGroupSizeOverride={
-                            handleUpdateSubGroupSizeOverride
-                          }
-                          onClose={() => setShowSettings(false)}
-                        />
-                      ) : null
-                    }
-                  />
-                </View>
               </View>
             }
           />
@@ -215,10 +185,11 @@ export default function RosterSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// 🦄 Pure Unistyles v3 Layout Registration Engine
+const styles = StyleSheet.create((theme) => ({
   container: {
     flex: 1,
-    backgroundColor: "#0F172A",
+    backgroundColor: theme.colors.background,
   },
   listContainer: {
     paddingBottom: 40,
@@ -227,19 +198,34 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 32,
+    variants: {
+      breakpoints: {
+        xs: { padding: theme.margins.xl },
+        md: { padding: theme.margins.xl * 2 },
+      },
+    },
   },
   onboardingText: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary,
     fontSize: 20,
     fontWeight: "700",
-    marginBottom: 8,
+    marginBottom: theme.margins.sm,
   },
   onboardingSubText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 14,
     textAlign: "center",
     lineHeight: 20,
+  },
+  headerSpacer: {
+    marginBottom: theme.margins.sm,
+  },
+  footerSpacer: {
+    marginTop: theme.margins.sm,
+    marginBottom: theme.margins.xl * 2.5,
+  },
+  cardContainer: {
+    marginTop: 0,
   },
   sectionHeading: {
     color: "#64748B",
@@ -247,16 +233,16 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.5,
-    marginTop: 16,
-    marginBottom: 8,
-    marginHorizontal: 16,
+    marginTop: theme.margins.md,
+    marginBottom: theme.margins.sm,
+    marginHorizontal: theme.margins.md,
   },
   emptyText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 13,
     textAlign: "center",
     fontStyle: "italic",
     marginTop: 20,
-    marginHorizontal: 16,
+    marginHorizontal: theme.margins.md,
   },
-});
+}));

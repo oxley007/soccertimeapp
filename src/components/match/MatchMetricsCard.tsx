@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hook performance hits
+import { StyleSheet } from "react-native-unistyles";
 import { MatchConfig, Player } from "../../types/player";
 import { InfoTooltip } from "../ui/InfoTooltip";
 
@@ -14,7 +16,7 @@ interface MatchMetricsCardProps {
   onToggleGoalie: () => void;
   onOpenSettings: () => void;
   renderSettingsDropdown: React.ReactNode;
-  hideEditActions?: boolean; // 🟢 Prop to control the visual mode
+  hideEditActions?: boolean;
 }
 
 export function MatchMetricsCard({
@@ -27,27 +29,25 @@ export function MatchMetricsCard({
   onToggleGoalie,
   onOpenSettings,
   renderSettingsDropdown,
-  hideEditActions = false, // Defaults to false to remain safe for index.tsx
+  hideEditActions = false,
 }: MatchMetricsCardProps) {
   const [showPlaytimeInfo, setShowPlaytimeInfo] = useState(false);
   const [showSubBlockInfo, setShowSubBlockInfo] = useState(false);
 
   return (
-    <View
-      style={[
-        styles.dashboardCard,
-        hideEditActions && styles.settingsScreenOverride,
-      ]}
-    >
+    <View style={styles.dashboardCard(hideEditActions)}>
       <View style={styles.headerRow}>
         <Text style={styles.dashboardTitle}>
           {teamName} — {matchConfig.totalFieldPositions}v
           {matchConfig.totalFieldPositions} ({matchConfig.matchDuration}m)
         </Text>
 
-        {/* 🟢 Hide header edit action when hideEditActions is active */}
         {!hideEditActions && (
-          <TouchableOpacity style={{ padding: 4 }} onPress={onOpenSettings}>
+          <TouchableOpacity
+            style={styles.headerActionPadding}
+            onPress={onOpenSettings}
+            activeOpacity={0.7}
+          >
             <Text style={styles.settingsLinkText}>⚙️ Edit Setting</Text>
           </TouchableOpacity>
         )}
@@ -56,7 +56,7 @@ export function MatchMetricsCard({
       {renderSettingsDropdown ? (
         renderSettingsDropdown
       ) : (
-        <View style={{ width: "100%" }}>
+        <View style={styles.fullWidthLayoutContainer}>
           <View style={styles.gridRow}>
             <View style={styles.metricBox}>
               <Text style={styles.metricValue}>
@@ -111,11 +111,11 @@ export function MatchMetricsCard({
             </View>
           </View>
 
-          {/* 🟢 Hide full width edit action button when hideEditActions is active */}
           {!hideEditActions && (
             <TouchableOpacity
               style={styles.editBtnFullWidth}
               onPress={onOpenSettings}
+              activeOpacity={0.7}
             >
               <Text style={styles.editBtnFullWidthText}>
                 ⚙️ Edit Match Settings
@@ -125,22 +125,14 @@ export function MatchMetricsCard({
         </View>
       )}
 
-      {/* --- REFACTORED GOALIE CHECKBOX ROW --- */}
       <TouchableOpacity
         style={styles.checkboxTouchContainer}
         onPress={onToggleGoalie}
         activeOpacity={0.7}
       >
-        <View
-          style={[
-            styles.checkboxBase,
-            matchConfig.includeGoalie
-              ? styles.checkboxChecked
-              : styles.checkboxUnchecked,
-          ]}
-        >
+        <View style={styles.checkboxBase(matchConfig.includeGoalie)}>
           {matchConfig.includeGoalie && (
-            <Ionicons name="checkmark" size={12} color="#0F172A" />
+            <Ionicons name="checkmark" size={12} color="#0b1326" />
           )}
         </View>
         <Text style={styles.checkboxLabelText}>
@@ -148,13 +140,12 @@ export function MatchMetricsCard({
         </Text>
       </TouchableOpacity>
 
-      {/* 🟢 REFACTORED: Box removed, replaced with clean inline icon helper row text */}
       <View style={styles.inlineHelperRow}>
         <Ionicons
           name="information-circle-outline"
           size={14}
           color="#64748B"
-          style={{ marginTop: 1 }}
+          style={styles.helperIconSpacing}
         />
         <Text style={styles.inlineHelperText}>
           {matchConfig.includeGoalie
@@ -166,19 +157,21 @@ export function MatchMetricsCard({
   );
 }
 
-const styles = StyleSheet.create({
-  dashboardCard: {
-    backgroundColor: "#1E293B",
+const styles = StyleSheet.create((theme) => ({
+  dashboardCard: (hideEditActions: boolean) => ({
+    backgroundColor: theme.colors.surface, // Deep Space Surface Color: #131b2e
     padding: 14,
-    marginHorizontal: 16,
-    marginTop: 16,
+    marginHorizontal: hideEditActions ? 0 : theme.margins.md, // Dynamic layout containment clearing
+    marginTop: hideEditActions ? 0 : theme.margins.md,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // #31394d Bright Structural Border
+  }),
+  headerActionPadding: {
+    padding: 4,
   },
-  settingsScreenOverride: {
-    marginHorizontal: 0, // Clears margins to fit within settings.tsx containers nicely
-    marginTop: 0,
+  fullWidthLayoutContainer: {
+    width: "100%",
   },
   headerRow: {
     flexDirection: "row",
@@ -187,13 +180,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   dashboardTitle: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF High-contrast text
     fontSize: 14,
     fontWeight: "700",
     flex: 1,
   },
   settingsLinkText: {
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // Synchronized Volt Accent: #d7ff00
     fontSize: 12,
     fontWeight: "600",
   },
@@ -207,12 +200,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   metricValue: {
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // Synchronized Volt Accent: #d7ff00
     fontSize: 20,
     fontWeight: "800",
   },
   metricLabel: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // #94A3B8 Muted slate
     fontSize: 11,
     marginTop: 2,
   },
@@ -224,41 +217,41 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   infoIconCircle: {
-    backgroundColor: "#334155",
+    backgroundColor: "rgba(49, 57, 77, 0.4)",
     width: 14,
     height: 14,
     borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: theme.colors.border,
   },
   infoIconText: {
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // Synchronized Volt Accent
     fontSize: 9,
     fontWeight: "800",
     fontStyle: "italic",
     lineHeight: 11,
   },
   badge: {
-    color: "#10B981",
+    color: "#39FF14", // Vivid Neon Green Action status mapping
     fontSize: 10,
     fontWeight: "700",
     marginTop: 6,
-    backgroundColor: "#064E3B",
+    backgroundColor: "rgba(57, 255, 20, 0.1)", // Subdued neon green opacity bounds
     paddingVertical: 2,
     paddingHorizontal: 6,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: "#047857",
+    borderColor: "rgba(57, 255, 20, 0.25)",
     textAlign: "center",
   },
   editBtnFullWidth: {
-    backgroundColor: "#0F172A",
+    backgroundColor: theme.colors.inputBg, // Dark Input Canvas Surface Background: #060e20
     paddingVertical: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
@@ -266,7 +259,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   editBtnFullWidthText: {
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // Synchronized Volt Accent: #d7ff00
     fontSize: 13,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -279,26 +272,28 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     marginTop: 4,
   },
-  checkboxBase: {
+  checkboxBase: (includeGoalie: boolean) => ({
     width: 18,
     height: 18,
     borderRadius: 4,
     borderWidth: 1.5,
     justifyContent: "center",
     alignItems: "center",
-  },
-  checkboxChecked: {
-    backgroundColor: "#38BDF8",
-    borderColor: "#38BDF8",
-  },
-  checkboxUnchecked: {
-    backgroundColor: "transparent",
-    borderColor: "#475569",
-  },
+    // Checked indicator syncs with primary volt color palette
+    backgroundColor: includeGoalie
+      ? theme.colors.primaryActionBlue
+      : "transparent",
+    borderColor: includeGoalie
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border,
+  }),
   checkboxLabelText: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary,
     fontSize: 13,
     fontWeight: "600",
+  },
+  helperIconSpacing: {
+    marginTop: 1,
   },
   inlineHelperRow: {
     flexDirection: "row",
@@ -308,23 +303,9 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   inlineHelperText: {
-    color: "#64748B", // Dims down cleanly below primary text layers
+    color: "#64748B",
     fontSize: 11,
     lineHeight: 15,
     flex: 1,
   },
-  infoBanner: {
-    backgroundColor: "#0F172A",
-    padding: 10,
-    borderRadius: 6,
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  infoBannerText: {
-    color: "#94A3B8",
-    fontSize: 11,
-    lineHeight: 16,
-    fontStyle: "italic",
-  },
-});
+}));

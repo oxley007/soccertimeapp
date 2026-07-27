@@ -1,4 +1,6 @@
-import { StyleSheet, Text, TouchableOpacity } from "react-native";
+import { Text, TouchableOpacity } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hook weight
+import { StyleSheet } from "react-native-unistyles";
 import { FootballPosition } from "../../types/player";
 
 interface PositionChipProps {
@@ -27,65 +29,56 @@ export function PositionChip({
   return (
     <TouchableOpacity
       disabled={isDisabled}
-      style={[
-        styles.posChip,
-        isActive && styles.positionsPlayedActive,
-        isPreferred && styles.primaryPosChipActive,
-        isDisabled && styles.disabled,
-        subText ? { height: "auto", paddingVertical: 8 } : null,
-      ]}
+      style={styles.posChip(isActive, isPreferred, isDisabled, !!subText)}
       onPress={onPress}
+      activeOpacity={0.7}
     >
-      <Text style={[styles.posChipText, isActive && styles.posChipTextActive]}>
-        {label}
-      </Text>
-      {subText ? (
-        <Text style={[styles.subText, isActive && styles.subTextActive]}>
-          {subText}
-        </Text>
-      ) : null}
+      <Text style={styles.posChipText(isActive)}>{label}</Text>
+      {subText ? <Text style={styles.subText(isActive)}>{subText}</Text> : null}
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
-  posChip: {
+const styles = StyleSheet.create((theme) => ({
+  posChip: (
+    isActive: boolean,
+    isPreferred: boolean,
+    isDisabled: boolean,
+    hasSubText: boolean,
+  ) => ({
     flex: 1,
-    backgroundColor: "#0F172A",
     paddingVertical: 8,
-    borderRadius: 6,
+    borderRadius: 4, // Matches the unified structural 'rounded-custom' custom rule
     alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#334155",
-  },
-  positionsPlayedActive: {
-    backgroundColor: "#0284C7",
-    borderColor: "#38BDF8",
-  },
-  primaryPosChipActive: {
-    backgroundColor: "#E11D48",
-    borderColor: "#FB7185",
-  },
-  disabled: {
-    opacity: 0.15,
-    backgroundColor: "#0F172A",
-  },
-  posChipText: {
-    color: "#94A3B8",
+    opacity: isDisabled ? 0.15 : 1,
+    height: hasSubText ? "auto" : undefined,
+
+    // 🎯 CONSOLIDATED BORDER MAPPINGS (Single declaration)
+    borderColor: isPreferred
+      ? theme.colors.danger // Neon Infra-Red preferred role tracking border: #FF2A54
+      : isActive
+        ? theme.colors.primaryActionBlue // Highlighter Volt active boundary frame: #d7ff00
+        : theme.colors.border, // Default Structural border: #31394d
+
+    // 🎯 CONSOLIDATED BACKGROUND MAPPINGS (Single declaration - duplicate completely removed!)
+    backgroundColor: isPreferred
+      ? "rgba(255, 42, 84, 0.15)" // Translucent Neon Infra-Red background glow
+      : isActive
+        ? theme.colors.primaryActionBlue // Solid Highlighter Volt fill when actively toggled
+        : "#060e20", // Default brand-input dark canvas background fallback
+  }),
+  posChipText: (isActive: boolean) => ({
     fontSize: 11,
-    fontWeight: "600",
-  },
-  posChipTextActive: {
-    color: "#F8FAFC",
-    fontWeight: "700",
-  },
-  subText: {
-    color: "#64748B",
+    fontWeight: isActive ? "700" : "600",
+    // Inverts text to a dark overlay color if the capsule carries a bright volt background fill
+    color: isActive ? "#0b1326" : theme.colors.textSecondary, // #0b1326 vs #94A3B8
+  }),
+  subText: (isActive: boolean) => ({
     fontSize: 8,
     marginTop: 2,
     fontWeight: "500",
-  },
-  subTextActive: {
-    color: "#F8FAFC",
-  },
-});
+    color: isActive ? "#0b1326" : "#64748B", // Text dark matching contrast overlays
+  }),
+}));

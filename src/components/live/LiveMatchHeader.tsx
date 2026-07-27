@@ -1,12 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { memo, useCallback, useMemo } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+// 🦄 Unistyles v3: Drop hooks. Switch directly to Unistyles-backed StyleSheet
+import { StyleSheet } from "react-native-unistyles";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { LiveMatchState, MatchConfig } from "../../types/player";
 import { formatSecondsToMinutes } from "../../utils/timeFormatter";
@@ -33,17 +29,8 @@ const SubWindowChip = memo(
     }
 
     return (
-      <View
-        style={[styles.windowChip, isCurrentWindow && styles.windowChipActive]}
-      >
-        <Text
-          style={[
-            styles.windowChipText,
-            isCurrentWindow && styles.windowChipTextActive,
-          ]}
-        >
-          {windowStr}
-        </Text>
+      <View style={styles.windowChip(isCurrentWindow)}>
+        <Text style={styles.windowChipText(isCurrentWindow)}>{windowStr}</Text>
       </View>
     );
   },
@@ -205,37 +192,19 @@ export function LiveMatchHeader({
               {formatSecondsToMinutes(liveMatch.elapsedSeconds)}
             </Text>
 
-            <View
-              style={[
-                styles.periodBadge,
-                liveMatch.isActive && styles.periodBadgeActive,
-              ]}
-            >
+            <View style={styles.periodBadge(liveMatch.isActive)}>
               <Text style={styles.periodText}>{periodLabel}</Text>
             </View>
           </View>
 
-          {/* 🔘 FIXED: Horizontal layout combining Ionicons vectors alongside your literal text labels */}
-          <View
-            style={[
-              styles.prominentPlayButton,
-              liveMatch.isActive
-                ? styles.btnActiveStyle
-                : styles.btnPausedStyle,
-            ]}
-          >
+          <View style={styles.prominentPlayButton(liveMatch.isActive)}>
             <View style={styles.playButtonContentRow}>
               <Ionicons
                 name={liveMatch.isActive ? "pause" : "play"}
                 size={12}
-                color={liveMatch.isActive ? "#FFFFFF" : "#0F172A"}
+                color={liveMatch.isActive ? "#FFFFFF" : "#0b1326"}
               />
-              <Text
-                style={[
-                  styles.prominentPlayButtonText,
-                  liveMatch.isActive && styles.btnActiveText,
-                ]}
-              >
+              <Text style={styles.prominentPlayButtonText(liveMatch.isActive)}>
                 {liveMatch.isActive
                   ? "PAUSE MATCH"
                   : liveMatch.intermissionActive
@@ -280,12 +249,12 @@ export function LiveMatchHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   headerSection: {
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // Deep Space Surface Layer: #131b2e
     padding: 12,
     borderBottomWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // Structural Bright Border: #31394d
   },
   scoreboardRow: {
     flexDirection: "row",
@@ -296,12 +265,12 @@ const styles = StyleSheet.create({
   scoreContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0F172A",
+    backgroundColor: "#060e20", // brand-input field background
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // #31394d
     gap: 4,
   },
   teamScoreColumn: {
@@ -316,7 +285,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   stepperIcon: {
-    color: "#38BDF8",
+    color: theme.colors.accentLightBlue, // Neon Green Action Trigger: #39FF14
     fontSize: 16,
     fontWeight: "700",
   },
@@ -326,12 +295,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   scoreValue: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF
     fontSize: 18,
     fontWeight: "800",
   },
   teamCode: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Text: #94A3B8
     fontSize: 11,
     fontWeight: "700",
   },
@@ -345,20 +314,20 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   analyticsLabel: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 8,
     fontWeight: "700",
     textAlign: "right",
   },
   analyticsValue: {
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // Brand Primary Volt Accent: #d7ff00
     fontSize: 18,
     fontWeight: "800",
     marginTop: 2,
   },
   analyticsUnit: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontWeight: "500",
   },
   timelineContainer: {
@@ -379,33 +348,27 @@ const styles = StyleSheet.create({
   timelineSliderContent: {
     gap: 6,
   },
-  windowChip: {
-    backgroundColor: "#0F172A",
+  windowChip: (isActive: boolean) => ({
+    backgroundColor: isActive ? theme.colors.primaryActionBlue : "#060e20", // Volt highlight vs dark input background
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: isActive
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
-  },
-  windowChipActive: {
-    backgroundColor: "#0284C7",
-    borderColor: "#38BDF8",
-  },
-  windowChipText: {
-    color: "#64748B",
+  }),
+  windowChipText: (isActive: boolean) => ({
+    color: isActive ? "#0b1326" : theme.colors.textSecondary, // Inverted deep canvas text overlay when active
     fontSize: 11,
     fontWeight: "600",
-  },
-  windowChipTextActive: {
-    color: "#F8FAFC",
-    fontWeight: "700",
-  },
+  }),
   clockContainer: {
     flex: 1.2,
-    backgroundColor: "#1E293B",
+    backgroundColor: "#060e20", // brand-input background
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
     overflow: "hidden",
     minHeight: 88,
   },
@@ -416,23 +379,20 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   clockTimer: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary,
     fontSize: 22,
     fontWeight: "bold",
     fontVariant: ["tabular-nums"],
   },
-  periodBadge: {
-    backgroundColor: "#334155",
+  periodBadge: (isActive: boolean) => ({
+    backgroundColor: isActive ? "rgba(57, 255, 20, 0.15)" : theme.colors.border, // Green glow backdrop vs dark border
     paddingVertical: 1,
     paddingHorizontal: 6,
     borderRadius: 4,
     marginTop: 2,
-  },
-  periodBadgeActive: {
-    backgroundColor: "rgba(16, 185, 129, 0.2)",
-  },
+  }),
   periodText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 8,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -441,28 +401,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6, // Crisp spatial gap separating the vector icon from your uppercase text label
+    gap: 6,
   },
-  prominentPlayButton: {
+  prominentPlayButton: (isActive: boolean) => ({
     width: "100%",
     paddingVertical: 8,
     alignItems: "center",
     justifyContent: "center",
     marginTop: "auto",
-  },
-  prominentPlayButtonText: {
-    color: "#0F172A",
+    backgroundColor: isActive
+      ? theme.colors.danger
+      : theme.colors.accentLightBlue, // Alert Red vs Vibrant Neon Green
+  }),
+  prominentPlayButtonText: (isActive: boolean) => ({
+    color: isActive ? "#FFFFFF" : "#0b1326", // High contrast white text vs deep space navy overlay text
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
-  },
-  btnPausedStyle: {
-    backgroundColor: "#10B981", // Success Green palette token
-  },
-  btnActiveStyle: {
-    backgroundColor: "#EF4444", // Alert Red palette token
-  },
-  btnActiveText: {
-    color: "#FFFFFF",
-  },
-});
+  }),
+}));

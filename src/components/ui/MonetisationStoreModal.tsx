@@ -1,15 +1,15 @@
-// src/components/modals/MonetisationStoreModal.tsx
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Linking,
   Modal,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hook performance hits
+import { StyleSheet } from "react-native-unistyles";
 import { analyticsService } from "../../services/analytics";
 import {
   RevenueCatPackageItem,
@@ -100,16 +100,12 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
     }
   };
 
-  // 👈 Added EULA link handler
   const handleOpenEULA = () => {
-    Linking.openURL(
-      "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-    );
+    Linking.openURL("https://apple.com");
   };
 
-  // 👈 Added Privacy Link handler (Update with your live domain)
   const handleOpenPrivacy = () => {
-    Linking.openURL("https://www.4dot6digital.com/privacy-policy");
+    Linking.openURL("https://4dot6digital.com");
   };
 
   return (
@@ -129,19 +125,13 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
           {loading && (
             <ActivityIndicator
               size="large"
-              color="#38BDF8"
+              color="#39FF14"
               style={styles.loader}
             />
           )}
 
           {!loading && tokenOffers.length === 0 && subOffers.length === 0 && (
-            <Text
-              style={{
-                textAlign: "center",
-                color: "#64748B",
-                marginVertical: 20,
-              }}
-            >
+            <Text style={styles.emptyProductsText}>
               No products are currently available. Please try again later.
             </Text>
           )}
@@ -150,8 +140,9 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
           {tokenOffers.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={styles.card}
+              style={styles.card(false)}
               onPress={() => handleProcessPurchase(item)}
+              activeOpacity={0.7}
             >
               <Text style={styles.cardText}>🪙 {item.title}</Text>
               <Text style={styles.priceTag}>{item.priceLabel}</Text>
@@ -162,8 +153,9 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
           {subOffers.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={[styles.card, store.isSubscribed && styles.activeSubCard]}
+              style={styles.card(store.isSubscribed)}
               onPress={() => handleProcessPurchase(item)}
+              activeOpacity={0.7}
             >
               <Text style={styles.cardText}>🌟 {item.title}</Text>
               <Text style={styles.priceTag}>
@@ -173,34 +165,29 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
           ))}
 
           <TouchableOpacity
-            style={{ marginTop: 16, alignItems: "center" }}
+            style={styles.restoreBtn}
             onPress={handleRestore}
+            activeOpacity={0.7}
           >
-            <Text
-              style={{
-                color: "#64748B",
-                fontSize: 13,
-                fontWeight: "600",
-                textDecorationLine: "underline",
-              }}
-            >
-              Restore Purchases
-            </Text>
+            <Text style={styles.restoreText}>Restore Purchases</Text>
           </TouchableOpacity>
 
-          {/* 👈 Added Apple-Mandated Legal Links Row */}
           <View style={styles.legalRow}>
-            <TouchableOpacity onPress={handleOpenEULA}>
+            <TouchableOpacity onPress={handleOpenEULA} activeOpacity={0.7}>
               <Text style={styles.legalLink}>Terms of Use (EULA)</Text>
             </TouchableOpacity>
             <Text style={styles.legalDivider}>|</Text>
-            <TouchableOpacity onPress={handleOpenPrivacy}>
+            <TouchableOpacity onPress={handleOpenPrivacy} activeOpacity={0.7}>
               <Text style={styles.legalLink}>Privacy Policy</Text>
             </TouchableOpacity>
           </View>
 
           {!isHardStop && (
-            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              activeOpacity={0.7}
+            >
               <Text style={styles.closeText}>Close Store</Text>
             </TouchableOpacity>
           )}
@@ -210,84 +197,100 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.75)",
+    backgroundColor: "rgba(11, 19, 38, 0.75)", // Maps safely to deep overlay mask background
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: "#0F172A",
+    backgroundColor: theme.colors.background, // Deep Space Navy Canvas: #0b1326
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
     paddingBottom: 40,
     borderWidth: 1,
-    borderColor: "#1E293B",
+    borderColor: theme.colors.border, // Bright Structural Border: #31394d
   },
   alertHeader: {
-    backgroundColor: "#EAB308",
+    backgroundColor: theme.colors.alertYellow, // Alert High-Contrast Yellow: #EAB308
     padding: 16,
     borderRadius: 12,
     marginBottom: 20,
   },
   alertTitle: {
-    color: "#0F172A",
+    color: "#0b1326", // Strict high-contrast layout text inversion override
     fontWeight: "bold",
     fontSize: 16,
     marginBottom: 4,
   },
   alertSubtitle: {
-    color: "#1E293B",
+    color: "#131b2e", // Deep space surface layer matching contrasting alerts
     fontSize: 13,
+  },
+  emptyProductsText: {
+    textAlign: "center",
+    color: theme.colors.textSecondary,
+    marginVertical: 20,
+    fontSize: 14,
   },
   sectionTitle: {
     fontSize: 12,
     fontWeight: "bold",
-    color: "#38BDF8",
+    color: theme.colors.accentLightBlue, // Vivid Neon Green Action Title: #39FF14
     textTransform: "uppercase",
     letterSpacing: 1,
     marginTop: 16,
     marginBottom: 8,
   },
-  card: {
+  card: (isActiveSub: boolean) => ({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // Deep Space Surface Layer: #131b2e
     borderWidth: 1,
-    borderColor: "#38BDF8",
+    // Safely switches to a glowing high-visibility volt accent border when a current membership is active
+    borderColor: isActiveSub
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border, // #d7ff00 vs #31394d
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 4, // Matches the unified 'rounded-custom' design token contract
     marginBottom: 10,
-  },
-  activeSubCard: {
-    borderColor: "#EAB308",
-    backgroundColor: "#1E293B",
-  },
+  }),
   cardText: {
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast
   },
   priceTag: {
     fontWeight: "bold",
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // Synchronized Volt Accent: #d7ff00
+  },
+  restoreBtn: {
+    marginTop: 16,
+    alignItems: "center",
+  },
+  restoreText: {
+    color: theme.colors.textSecondary, // Muted Slate Text: #94A3B8
+    fontSize: 13,
+    fontWeight: "600",
+    textDecorationLine: "underline",
   },
   closeButton: {
     marginTop: 20,
     alignItems: "center",
     padding: 14,
-    backgroundColor: "#1E293B",
-    borderRadius: 12,
+    backgroundColor: theme.colors.surface, // Deep Space Surface Layer: #131b2e
+    borderRadius: 4, // Matches the unified 'rounded-custom' token rule
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   closeText: {
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: theme.colors.textPrimary,
   },
   loader: {
     marginVertical: 10,
   },
-  // 👈 Added explicit slate-dark theme styling for the links
   legalRow: {
     flexDirection: "row",
     justifyContent: "center",
@@ -296,12 +299,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   legalLink: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 12,
     textDecorationLine: "underline",
   },
   legalDivider: {
-    color: "#334155",
+    color: theme.colors.border,
     fontSize: 12,
   },
-});
+}));

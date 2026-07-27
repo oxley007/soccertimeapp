@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
+// 🦄 V3 Paradigm: Direct stylesheet injection
+import { StyleSheet } from "react-native-unistyles";
 import { Player } from "../../types/player";
 
 interface PlayerCardItemProps {
@@ -18,33 +20,26 @@ export function PlayerCardItem({
   const isPresent = player.isAttending !== false;
 
   const handleCardPress = () => {
-    // Pushes to the dynamic stack route: src/app/player/[id].tsx
     router.push(`/player/${player.id}`);
   };
 
   return (
     <View style={styles.cardWrapperContainer}>
-      <View style={[styles.playerCard, !isPresent && styles.playerCardAbsent]}>
+      <View style={styles.playerCard(isPresent)}>
         {/* --- LEFT BODY: Navigates to dedicated profile screen --- */}
         <TouchableOpacity
           activeOpacity={0.6}
           style={styles.playerInfoTouchTarget}
           onPress={handleCardPress}
         >
-          <View
-            style={[styles.jerseyBadge, !isPresent && styles.jerseyBadgeAbsent]}
-          >
-            <Text
-              style={[styles.jerseyText, !isPresent && styles.jerseyTextAbsent]}
-            >
+          <View style={styles.jerseyBadge(isPresent)}>
+            <Text style={styles.jerseyText(isPresent)}>
               {player.jerseyNumber}
             </Text>
           </View>
 
-          <View style={{ flex: 1, paddingRight: 8 }}>
-            <Text
-              style={[styles.playerName, !isPresent && styles.playerNameAbsent]}
-            >
+          <View style={styles.textContainer}>
+            <Text style={styles.playerName(isPresent)}>
               {player.name}
               {!isPresent && (
                 <Text style={styles.absentTagIndicatorText}> (ABSENT)</Text>
@@ -52,12 +47,7 @@ export function PlayerCardItem({
             </Text>
             <Text style={styles.playerPosition}>
               Positions:{" "}
-              <Text
-                style={{
-                  color: isPresent ? "#38BDF8" : "#64748B",
-                  fontWeight: "500",
-                }}
-              >
+              <Text style={styles.positionsText(isPresent)}>
                 {player.primaryPosition
                   ? `${player.primaryPosition} (Preferred)${
                       player.secondaryPositions.length > 0
@@ -78,34 +68,23 @@ export function PlayerCardItem({
               onPress={() => onToggleAttendance(player.id)}
               activeOpacity={0.7}
             >
-              <View
-                style={[
-                  styles.checkboxBase,
-                  isPresent ? styles.checkboxChecked : styles.checkboxUnchecked,
-                ]}
-              >
+              <View style={styles.checkboxBase(isPresent)}>
                 {isPresent && (
-                  <Ionicons name="checkmark" size={11} color="#0F172A" />
+                  <Ionicons name="checkmark" size={11} color="#0b1326" />
                 )}
               </View>
-              <Text
-                style={[
-                  styles.attendanceLabelText,
-                  !isPresent && styles.attendanceLabelAbsent,
-                ]}
-              >
+              <Text style={styles.attendanceLabelText(isPresent)}>
                 Attending
               </Text>
             </TouchableOpacity>
           )}
 
-          {/* 🗑️ UPDATED: Squeezed text out for a compact rubbish bin icon */}
           <TouchableOpacity
             style={styles.deleteBtn}
             onPress={() => onDelete(player.id)}
             activeOpacity={0.6}
           >
-            <Ionicons name="trash-outline" size={18} color="#EF4444" />
+            <Ionicons name="trash-outline" size={18} color="#ef4444" />
           </TouchableOpacity>
         </View>
       </View>
@@ -113,64 +92,23 @@ export function PlayerCardItem({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   cardWrapperContainer: {
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // #131b2e Deep Space Surface Layer
     borderRadius: 8,
-    marginBottom: 8,
-    marginHorizontal: 16,
+    marginBottom: theme.margins.sm, // 8
+    marginHorizontal: theme.margins.md, // 16
     borderWidth: 1,
     borderColor: "transparent",
     overflow: "hidden",
   },
-  playerCardAbsent: {
-    backgroundColor: "#111827",
-    opacity: 0.7,
-  },
-  jerseyBadgeAbsent: {
-    backgroundColor: "#1F2937",
-  },
-  jerseyText: {
-    color: "#38BDF8",
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  jerseyTextAbsent: {
-    color: "#475569",
-  },
-  playerName: {
-    color: "#F8FAFC",
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  playerNameAbsent: {
-    color: "#64748B",
-    textDecorationLine: "line-through",
-  },
-  absentTagIndicatorText: {
-    color: "#EF4444",
-    fontSize: 10,
-    fontWeight: "700",
-    textDecorationLine: "none",
-  },
-  playerPosition: {
-    color: "#94A3B8",
-    fontSize: 11,
-    marginTop: 3,
-  },
-  checkboxChecked: {
-    backgroundColor: "#38BDF8",
-    borderColor: "#38BDF8",
-  },
-  checkboxUnchecked: {
-    backgroundColor: "transparent",
-    borderColor: "#475569",
-  },
-  deleteBtnText: {
-    color: "#EF4444",
-    fontSize: 13,
-    fontWeight: "500",
-  },
+  playerCard: (isPresent: boolean) => ({
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: isPresent ? "transparent" : "#060e20", // brand-input canvas blend
+    opacity: isPresent ? 1 : 0.7,
+  }),
   playerInfoTouchTarget: {
     flexDirection: "row",
     alignItems: "center",
@@ -178,20 +116,50 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingLeft: 12,
   },
-  playerCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "transparent",
+  textContainer: {
+    flex: 1,
+    paddingRight: 8,
   },
-  jerseyBadge: {
-    backgroundColor: "#334155",
+  jerseyBadge: (isPresent: boolean) => ({
+    backgroundColor: isPresent ? theme.colors.border : "rgba(49, 57, 77, 0.4)",
     width: 32,
     height: 32,
     borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
+  }),
+  jerseyText: (isPresent: boolean) => ({
+    color: isPresent ? theme.colors.primaryActionBlue : "#475569", // Volt highlight spec color: #d7ff00
+    fontWeight: "700",
+    fontSize: 14,
+  }),
+  playerName: (isPresent: boolean) => ({
+    color: isPresent ? theme.colors.textPrimary : "#64748B",
+    fontSize: 15,
+    fontWeight: "600",
+    textDecorationLine: isPresent ? "none" : "line-through",
+  }),
+  absentTagIndicatorText: {
+    color: theme.colors.danger, // #ef4444 State tracking status
+    fontSize: 10,
+    fontWeight: "700",
+    textDecorationLine: "none",
+  },
+  playerPosition: {
+    color: theme.colors.textSecondary,
+    fontSize: 11,
+    marginTop: 3,
+  },
+  positionsText: (isPresent: boolean) => ({
+    color: isPresent ? theme.colors.accentLightBlue : "#64748B", // Neon Green Action Trigger: #39FF14
+    fontWeight: "500",
+  }),
+  rightActionControlsContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingRight: 10,
   },
   checkboxTouchTarget: {
     flexDirection: "column",
@@ -202,33 +170,29 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     minWidth: 54,
   },
-  checkboxBase: {
+  checkboxBase: (isPresent: boolean) => ({
     width: 16,
     height: 16,
     borderRadius: 4,
     borderWidth: 1.5,
     justifyContent: "center",
     alignItems: "center",
-  },
-  attendanceLabelText: {
-    color: "#94A3B8",
+    // 🎯 Synchronised perfectly to use identical brand-primary volt accent parameter styles
+    backgroundColor: isPresent ? theme.colors.primaryActionBlue : "transparent",
+    borderColor: isPresent
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border,
+  }),
+  attendanceLabelText: (isPresent: boolean) => ({
+    color: isPresent ? theme.colors.textSecondary : "#475569",
     fontSize: 9,
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: 0.3,
-  },
-  attendanceLabelAbsent: {
-    color: "#475569",
-  },
-  rightActionControlsContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2, // Highly compressed spacing for narrow phone displays
-    paddingRight: 10,
-  },
+  }),
   deleteBtn: {
-    padding: 10, // Larger visual touch target area but zero text bloat
+    padding: 10,
     justifyContent: "center",
     alignItems: "center",
   },
-});
+}));

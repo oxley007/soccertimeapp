@@ -92,4 +92,31 @@ export const createMatchConfigSlice: StateCreator<
       (matchDuration / activeRotatingPlayers) * activeSubGroupSize,
     );
   },
+
+  calculateRotationIntervalForPreview: (forcedSize: number | null) => {
+    const { players, matchConfig, currentTeamId, suggestedSubGroupSize } =
+      get();
+    const teamPlayers = players.filter(
+      (p: Player) => p.teamId === currentTeamId,
+    );
+    const totalSquadCount = teamPlayers.length;
+    const { matchDuration, totalFieldPositions, includeGoalie } = matchConfig;
+
+    const activeFieldPositions = includeGoalie
+      ? totalFieldPositions
+      : Math.max(1, totalFieldPositions - 1);
+    const activeRotatingPlayers = includeGoalie
+      ? totalSquadCount
+      : Math.max(1, totalSquadCount - 1);
+
+    if (activeRotatingPlayers <= activeFieldPositions) return matchDuration;
+
+    // Read custom preview argument size parameters natively; fallback to auto if null
+    const activeSubGroupSize =
+      forcedSize !== null ? forcedSize : suggestedSubGroupSize();
+
+    return Math.round(
+      (matchDuration / activeRotatingPlayers) * activeSubGroupSize,
+    );
+  },
 });

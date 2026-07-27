@@ -198,4 +198,84 @@ describe("NextSub Match Rotation Engine Math (TDD Cycles)", () => {
     const interval = usePlayerStore.getState().calculateRotationInterval();
     expect(interval).toBeCloseTo(15, 2);
   });
+
+  describe("Match Engine - Rotation Interval Preview Selector", () => {
+    beforeEach(() => {
+      // Reset Zustand store slice parameter bounds to structural base values
+      const store = usePlayerStore.getState();
+      store.resetStore();
+    });
+
+    it("should calculate correct mathematical preview intervals without mutating live store configuration profiles", () => {
+      const store = usePlayerStore.getState();
+
+      // 1. Establish structural mock data parameters matching a 7v7 game format profile
+      store.updateMatchConfig({
+        matchDuration: 40,
+        totalFieldPositions: 7,
+        includeGoalie: false, // 6 rotating outfield field spots
+        subGroupSizeOverride: null, // Default Auto engine metrics
+      });
+
+      // 2. Inject 8 squad roster members into the current team context workspace
+      // (6 field positions rotating + 2 bench substitutes = 8 active participants)
+      usePlayerStore.setState({
+        currentTeamId: "team-test-123",
+        players: Array.from({ length: 8 }, (_, i) => ({
+          id: `player-${i}`,
+          teamId: "team-test-123",
+          name: `Player ${i}`,
+          jerseyNumber: `${i}`,
+          currentStatus: "sub",
+          isAttending: true,
+          primaryPosition: "Midfielder",
+          secondaryPositions: [],
+          currentMatchOnFieldMinutes: 0,
+          currentMatchAsSubMinutes: 0,
+          currentMatchPositionRecords: [],
+          historicalStats: [],
+          pitchCoordinates: null,
+          createdAt: Date.now(),
+        })),
+      });
+
+      // 3. Test Scenario A: Validate "Auto" calculation tracking metrics (forcedSize = null)
+      // (40 mins / 7 rotating player pool) * 1 auto subgroup size = 5.71 mins -> Math.round -> 6 mins
+      const autoPreviewResult = store.calculateRotationIntervalForPreview(null);
+      expect(autoPreviewResult).toBe(6);
+
+      // 4. Test Scenario B: Validate explicit "Pairs" strategy preview simulation bounds (forcedSize = 2)
+      // (40 mins / 7 rotating player pool) * 2 subgroup size = 11.42 mins -> Math.round -> 11 mins
+      const pairsPreviewResult = store.calculateRotationIntervalForPreview(2);
+      expect(pairsPreviewResult).toBe(11);
+
+      // 5. Test Scenario C: Validate explicit "Trios" strategy preview simulation bounds (forcedSize = 3)
+      // (40 mins / 7 rotating player pool) * 3 subgroup size = 17.14 mins -> Math.round -> 17 mins
+      const triosPreviewResult = store.calculateRotationIntervalForPreview(3);
+      expect(triosPreviewResult).toBe(17);
+
+      // 6. ABSOLUTE REGRESSION GUARD: Verify the live configuration profile value remains completely unmutated
+      expect(store.matchConfig.subGroupSizeOverride).toBeNull();
+    });
+
+    it("should gracefully return full game duration when the active rotating pool matches or falls below available field slots", () => {
+      const store = usePlayerStore.getState();
+
+      store.updateMatchConfig({
+        matchDuration: 50,
+        totalFieldPositions: 7,
+        includeGoalie: true, // 7 rotating spots
+      });
+
+      // Empty roster workspace or insufficient players to force structural rotation breaks
+      usePlayerStore.setState({
+        currentTeamId: "team-test-123",
+        players: [],
+      });
+
+      const previewWithEmptyRoster =
+        store.calculateRotationIntervalForPreview(2);
+      expect(previewWithEmptyRoster).toBe(50); // Returns total game time boundary limits safely
+    });
+  });
 });

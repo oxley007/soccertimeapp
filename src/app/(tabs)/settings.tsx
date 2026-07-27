@@ -5,29 +5,26 @@ import {
   Alert,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet"; // ✅ Integrated identity gate sheet
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hooks
+import { StyleSheet } from "react-native-unistyles";
+import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet";
 import { MatchMetricsCard } from "../../components/match/MatchMetricsCard";
 import { MatchSettingsModal } from "../../components/match/MatchSettingsModal";
-import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal"; // ✅ Integrated storefront modal
-import { auth } from "../../services/firebase"; // ✅ Hook up client auth SDK instance
+import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
+import { auth } from "../../services/firebase";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 export default function MatchSettingsScreen() {
   const store = usePlayerStore();
 
-  // ⚡️ Modal presentation layout state handles
   const [storeModalVisible, setStoreModalVisible] = useState<boolean>(false);
   const [authSheetVisible, setAuthSheetVisible] = useState<boolean>(false);
-
-  // ⚡️ Track live authenticated user session state changes cleanly
   const [currentUser, setCurrentUser] = useState<User | null>(auth.currentUser);
 
-  // Synchronise identity states securely with Firebase token registers
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
       setCurrentUser(user);
@@ -35,7 +32,6 @@ export default function MatchSettingsScreen() {
     return unsubscribe;
   }, []);
 
-  // 🔍 Resolve metrics configuration contexts from Zustand store
   const {
     matchConfig,
     updateMatchConfig,
@@ -81,7 +77,6 @@ export default function MatchSettingsScreen() {
     );
   };
 
-  // 🚪 Procedural Sign Out Confirmation Alert Handler
   const handleSignOutPress = () => {
     Alert.alert(
       "Sign Out Account",
@@ -107,7 +102,6 @@ export default function MatchSettingsScreen() {
     );
   };
 
-  // ⚠️ Hard-Stop Permanent Cloud Account Deletion Handler (App Store Compliant)
   const handleDeleteAccountPress = () => {
     Alert.alert(
       "🔴 PERMANENTLY DELETE ACCOUNT?",
@@ -121,7 +115,6 @@ export default function MatchSettingsScreen() {
             try {
               const user = auth.currentUser;
               if (user) {
-                // Delete user instance directly out from Firebase registers
                 await user.delete();
                 Alert.alert(
                   "Account Purged",
@@ -172,7 +165,6 @@ export default function MatchSettingsScreen() {
             />
           </View>
         </View>
-
         {/* --- 2. METRICS VISUALISATION CARD --- */}
         <View style={styles.sectionWrapper}>
           <Text style={styles.sectionLabelText}>Game Format Overview</Text>
@@ -193,13 +185,9 @@ export default function MatchSettingsScreen() {
             hideEditActions={true}
           />
         </View>
-
-        {/* --- 🪙 UPGRADED: NEXTSUB COIN WALLET & PREMIUM GATEWAY CARD --- */}
+        {/* --- 🪙 NEXTSUB COIN WALLET & PREMIUM GATEWAY CARD --- */}
         <TouchableOpacity
-          style={[
-            styles.premiumBalanceCard,
-            isSubscribed && styles.premiumActiveCardBorder,
-          ]}
+          style={styles.premiumBalanceCard(isSubscribed)}
           onPress={() => setStoreModalVisible(true)}
           activeOpacity={0.7}
         >
@@ -233,7 +221,7 @@ export default function MatchSettingsScreen() {
             <Text style={styles.premiumCardArrow}>→</Text>
           </View>
         </TouchableOpacity>
-
+        {/* --- 🔐 ACCOUNT SECURITY & APP STORE COMPLIANCE OPERATIONS --- */}{" "}
         {/* --- 🔐 ACCOUNT SECURITY & APP STORE COMPLIANCE OPERATIONS --- */}
         <View style={styles.sectionWrapper}>
           <Text style={styles.sectionLabelText}>Cloud Stats Storage</Text>
@@ -279,7 +267,7 @@ export default function MatchSettingsScreen() {
                   ⚠️ FREE CLOUD STORAGE
                 </Text>
                 <Text style={styles.accountPromptMainText}>
-                  Regsiter to Save Stats to the Cloud
+                  Register to Save Stats to the Cloud
                 </Text>
               </View>
               <View style={styles.connectCTAButton}>
@@ -288,23 +276,22 @@ export default function MatchSettingsScreen() {
             </TouchableOpacity>
           )}
         </View>
-
         {/* --- 3. DESTRUCTIVE EMERGENCY RESET CONTROLS --- */}
         <View style={styles.sectionWrapper}>
           <Text style={styles.sectionLabelText}>Danger Zone</Text>
+          {/* 🎯 THE FIX: Restore the opening element tag with its active handler bindings */}
           <TouchableOpacity
             style={styles.discardButtonBox}
             onPress={handleDiscardPlaygroundPress}
             activeOpacity={0.8}
           >
             <Text style={styles.discardButtonText}>
-              ⚠️ Discard Game & Reset Playground
+              ⚠️ Discard Game & Reset Player Positions
             </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
 
-      {/* --- MOUNTED OVERLAY DRAWER MODULE LINKS --- */}
       <MonetisationStoreModal
         visible={storeModalVisible}
         onClose={() => setStoreModalVisible(false)}
@@ -312,7 +299,7 @@ export default function MatchSettingsScreen() {
 
       <GlobalAuthSheet
         visible={authSheetVisible}
-        promptMessage="Link your NextSub profile to access live cloud history snapshots across all multiple active devices."
+        promptMessage="Link your NextSub profile to access live cloud history snapshots across multiple active devices."
         onClose={() => setAuthSheetVisible(false)}
         onAuthSuccess={(uId) => {
           setAuthSheetVisible(false);
@@ -327,21 +314,24 @@ export default function MatchSettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// =======================================================
+// 🦄 UPDATED PRODUCTION UNISTYLES V3 STYLESHEET REGISTRY
+// =======================================================
+const styles = StyleSheet.create((theme) => ({
   container: {
     flex: 1,
-    backgroundColor: "#0F172A",
+    backgroundColor: theme.colors.background, // Deep Space Navy Canvas: #0b1326
   },
   topHeaderTitleBar: {
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
     paddingTop: Platform.OS === "ios" ? 54 : 40,
     paddingBottom: 16,
-    paddingHorizontal: 16,
+    paddingHorizontal: theme.margins.md,
     borderBottomWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // Bright Structural Border: #31394d
   },
   headerTitleText: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast
     fontSize: 18,
     fontWeight: "700",
     letterSpacing: 0.3,
@@ -350,9 +340,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    padding: 16,
+    padding: theme.margins.md,
     gap: 20,
-    paddingBottom: 120,
+    paddingBottom: 120, // Leaves deep padding to clear tab layers cleanly
   },
   sectionWrapper: {
     gap: 8,
@@ -366,31 +356,31 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   inlineFormCardBox: {
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // #131b2e Layer Color
     borderRadius: 8,
     padding: 4,
     borderWidth: 1,
-    borderColor: "#293548",
+    borderColor: theme.colors.border,
     overflow: "hidden",
   },
-  premiumBalanceCard: {
+  premiumBalanceCard: (isSubscribed: boolean) => ({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface,
     borderRadius: 14,
     padding: 18,
     borderWidth: 1,
-    borderColor: "#334155",
+    // Safely toggles a glowing Volt Highlight border frame if active pro profile is present
+    borderColor: isSubscribed
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border, // #d7ff00 vs #31394d
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 5,
     elevation: 3,
-  },
-  premiumActiveCardBorder: {
-    borderColor: "#EAB308",
-  },
+  }),
   premiumCardLeftColumn: {
     flex: 1,
     gap: 4,
@@ -402,31 +392,31 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   premiumCardTitle: {
-    color: "#38BDF8",
+    color: theme.colors.accentLightBlue, // Vibrant Neon Green Label: #39FF14
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1,
   },
   proPillBadge: {
-    backgroundColor: "#EAB308",
+    backgroundColor: theme.colors.primaryActionBlue, // High Contrast Volt Access Badge
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   proPillText: {
-    color: "#0F172A",
+    color: "#0b1326", // Inverted dark canvas text overlay
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 0.5,
   },
   premiumCardMainHeadline: {
-    color: "#FFFFFF",
+    color: theme.colors.textPrimary, // #FFFFFF
     fontSize: 16,
     fontWeight: "700",
     letterSpacing: 0.2,
   },
   premiumCardStatusSubtext: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // #94A3B8 Muted slate text
     fontSize: 13,
     fontWeight: "500",
     marginTop: 2,
@@ -434,46 +424,36 @@ const styles = StyleSheet.create({
   premiumCardRightAction: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#0F172A",
+    backgroundColor: "#060e20", // brand-input canvas layer background
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#293548",
+    borderColor: theme.colors.border,
     minWidth: 80,
     gap: 2,
   },
   premiumCardButtonText: {
-    color: "#EAB308",
+    color: theme.colors.primaryActionBlue, // Glowing Volt: #d7ff00
     fontWeight: "800",
     fontSize: 12,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   premiumCardArrow: {
-    color: "#38BDF8",
+    color: theme.colors.accentLightBlue, // Neon Action Green arrow descriptor
     fontWeight: "700",
     fontSize: 14,
-  },
-  accountProfileCard: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#1E293B",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#334155",
   },
   accountConnectPromptCard: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#38BDF8",
+    borderColor: theme.colors.primaryActionBlue, // Dashed glowing volt outline trace plugin
     borderStyle: "dashed",
   },
   accountCardLeft: {
@@ -481,62 +461,49 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   accountConnectedLabel: {
-    color: "#10B981",
+    color: "#10B981", // Secure operational status green
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.8,
   },
   accountDisconnectedLabel: {
-    color: "#F59E0B",
+    color: theme.colors.alertYellow, // Warning status trace yellow: #EAB308
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.8,
   },
   accountEmailDisplay: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary,
     fontSize: 15,
     fontWeight: "600",
   },
   accountPromptMainText: {
-    color: "#FFFFFF",
+    color: theme.colors.textPrimary,
     fontSize: 14,
     fontWeight: "700",
   },
-  signOutBtnRow: {
-    backgroundColor: "#7F1D1D",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#EF4444",
-  },
-  signOutTextAction: {
-    color: "#FEE2E2",
-    fontSize: 12,
-    fontWeight: "700",
-  },
   connectCTAButton: {
-    backgroundColor: "#0284C7",
+    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Green Trigger: #39FF14
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 6,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
   },
   connectCTAText: {
-    color: "#FFFFFF",
+    color: "#0b1326", // High-contrast dark text overlay
     fontSize: 12,
     fontWeight: "700",
   },
   discardButtonBox: {
-    backgroundColor: "#1E1B4B",
+    backgroundColor: "rgba(255, 42, 84, 0.12)", // Soft blend layer matching your new Neon Infra-Red token
     borderRadius: 10,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#991B1B",
+    borderColor: "rgba(255, 42, 84, 0.35)",
   },
   discardButtonText: {
-    color: "#FCA5A5",
+    color: theme.colors.danger, // Clean connection to high-visibility Neon Infra-Red: #FF2A54
     fontSize: 14,
     fontWeight: "700",
     letterSpacing: 0.2,
@@ -545,11 +512,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
     gap: 12,
   },
   accountActionsVerticalColumn: {
@@ -557,36 +524,36 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   signOutActionButtonRow: {
-    backgroundColor: "#1E293B",
+    backgroundColor: "#060e20", // brand-input canvas background fill
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 6,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
     borderWidth: 1,
-    borderColor: "#EAB308", // Highlight yellow token trace
+    borderColor: theme.colors.alertYellow, // #EAB308 Warning yellow indicator
     minWidth: 110,
     alignItems: "center",
   },
   signOutTextLabelText: {
-    color: "#EAB308",
+    color: theme.colors.alertYellow,
     fontSize: 12,
     fontWeight: "700",
   },
   deleteAccountComplianceRow: {
-    backgroundColor: "#7F1D1D", // Dark burgundy background element profile
+    backgroundColor: "rgba(255, 42, 84, 0.15)", // Translucent Neon Infra-Red button container
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 6,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
     borderWidth: 1,
-    borderColor: "#EF4444", // Deep red token frame
+    borderColor: theme.colors.danger, // Strict Neon Infra-Red boundary border: #FF2A54
     minWidth: 110,
     alignItems: "center",
   },
   deleteAccountTextAction: {
-    color: "#FEE2E2", // Soft pastel rose link tone
+    color: theme.colors.danger, // Neon Infra-Red Text: #FF2A54
     fontSize: 12,
     fontWeight: "700",
   },
-});
+}));
 
 /* --- 📦 THE INTEGRATED MOUNTED REVENUECAT PAYMENT MODAL INTERRUPT LAYER --- */
 

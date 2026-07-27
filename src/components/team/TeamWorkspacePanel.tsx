@@ -1,11 +1,7 @@
 import { useState } from "react";
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Text, TextInput, TouchableOpacity, View } from "react-native";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity
+import { StyleSheet } from "react-native-unistyles";
 import { Team } from "../../types/player";
 import { TeamChipsSlider } from "./TeamChipsSlider";
 
@@ -53,13 +49,15 @@ export function TeamWorkspacePanel({
 
   return (
     <View style={styles.teamPanel}>
+      {/* SECTION HEADER BLOCK */}
       <View style={styles.headerRow}>
-        <Text style={styles.sectionHeading}>Active Squad Workspace</Text>
-        <TouchableOpacity onPress={onResetStore}>
+        <Text style={styles.sectionHeading}>Active Team(s)</Text>
+        <TouchableOpacity onPress={onResetStore} activeOpacity={0.7}>
           <Text style={styles.wipeText}>Wipe All</Text>
         </TouchableOpacity>
       </View>
 
+      {/* HORIZONTAL SQUAD SELECTOR & SLIDER CONTROLS ROW */}
       {teams.length > 0 && (
         <TeamChipsSlider
           teams={teams}
@@ -73,13 +71,10 @@ export function TeamWorkspacePanel({
         />
       )}
 
+      {/* CORE WORKSPACE ENTRY FIELD AREA */}
       <View style={styles.inputRow}>
         <TextInput
-          style={[
-            styles.input,
-            { flex: 3 },
-            isEditingTeam && { borderColor: "#EAB308" },
-          ]}
+          style={styles.input(isEditingTeam)}
           placeholder={
             isEditingTeam
               ? "Rename selected squad..."
@@ -87,29 +82,23 @@ export function TeamWorkspacePanel({
           }
           value={isEditingTeam ? editTeamName : newTeamName}
           onChangeText={isEditingTeam ? setEditTeamName : setNewTeamName}
-          placeholderTextColor="#888"
+          placeholderTextColor="#64748B"
         />
         {isEditingTeam && (
           <TouchableOpacity
-            style={[styles.teamInlineBtn, styles.cancelBtn]}
+            style={styles.cancelInlineButton}
             onPress={() => setIsEditingTeam(false)}
+            activeOpacity={0.7}
           >
-            <Text style={styles.submitBtnText}>X</Text>
+            <Text style={styles.cancelBtnText}>X</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity
-          style={[
-            styles.teamInlineBtn,
-            isEditingTeam && { backgroundColor: "#EAB308" },
-          ]}
+          style={styles.submitBtn(isEditingTeam)}
           onPress={handleCreateOrUpdateTeam}
+          activeOpacity={0.7}
         >
-          <Text
-            style={[
-              styles.submitBtnText,
-              isEditingTeam && { color: "#0F172A" },
-            ]}
-          >
+          <Text style={styles.submitBtnTextState}>
             {isEditingTeam ? "Save" : "+ Team"}
           </Text>
         </TouchableOpacity>
@@ -118,60 +107,73 @@ export function TeamWorkspacePanel({
   );
 }
 
-const styles = StyleSheet.create({
+// 🛠️ Unistyles v3 Production Style Registry Mapping (Zero Duplicate Tree Nodes)
+const styles = StyleSheet.create((theme) => ({
   teamPanel: {
-    backgroundColor: "#1E293B",
-    padding: 16,
+    backgroundColor: theme.colors.surface,
+    padding: theme.margins.md,
     borderBottomWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
+    gap: 10,
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 8,
   },
   sectionHeading: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     fontSize: 11,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 1,
   },
   wipeText: {
-    color: "#EF4444",
+    color: theme.colors.danger,
     fontSize: 11,
     fontWeight: "600",
   },
   inputRow: {
     flexDirection: "row",
     gap: 8,
-    marginBottom: 10,
-    marginTop: 8,
+    alignItems: "center",
+    marginTop: theme.margins.xs,
   },
-  input: {
-    backgroundColor: "#0F172A",
-    color: "#F8FAFC",
-    padding: 12,
-    borderRadius: 6,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: "#334155",
-  },
-  teamInlineBtn: {
-    backgroundColor: "#10B981",
+  input: (isEditing: boolean) => ({
+    flex: 3,
+    backgroundColor: "#060e20",
+    color: theme.colors.textPrimary,
+    paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 6,
+    borderRadius: 4,
+    fontSize: 14,
+    borderWidth: 1,
+    borderColor: isEditing ? theme.colors.alertYellow : theme.colors.border,
+  }),
+  cancelInlineButton: {
+    backgroundColor: "#475569",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 4,
     justifyContent: "center",
     alignItems: "center",
   },
-  cancelBtn: {
-    backgroundColor: "#475569",
-    marginRight: 4,
-  },
-  submitBtnText: {
-    color: "#F8FAFC",
-    fontSize: 15,
+  cancelBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
     fontWeight: "700",
   },
-});
+  submitBtn: (isEditing: boolean) => ({
+    backgroundColor: isEditing ? theme.colors.alertYellow : "#39FF14",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 4,
+    justifyContent: "center",
+    alignItems: "center",
+  }),
+  submitBtnTextState: {
+    color: "#0b1326",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+}));

@@ -1,21 +1,15 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet } from "react-native-unistyles";
 import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet";
 import { LiveMatchHeader } from "../../components/live/LiveMatchHeader";
 import { LiveMatchNextSubPanel } from "../../components/live/LiveMatchNextSubPanel";
 import { TacticalMatchPitch } from "../../components/live/TacticalMatchPitch";
 import { PostGameSummaryModal } from "../../components/match/PostGameSummaryModal";
 import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
-import { TokenWalletWidget } from "../../components/ui/TokenWalletWidget";
 import { useLiveMatchTimer } from "../../hooks/useLiveMatchTimer";
 import { analyticsService } from "../../services/analytics";
 import { auth } from "../../services/firebase";
@@ -178,6 +172,9 @@ export default function LiveMatchCenterScreen() {
     await completeMatchAndHandover("", stableMatchId);
   };
 
+  // 🦄 Pure Unistyles v3 Runtime Extraction
+  // Zero hooks required. Styles auto-resolve using the high-performance C++ engine rules.
+
   return (
     <SafeAreaView style={styles.container}>
       {currentTeamId === null ? (
@@ -189,11 +186,7 @@ export default function LiveMatchCenterScreen() {
           </Text>
         </View>
       ) : (
-        <View style={{ flex: 1 }}>
-          <View style={styles.walletHeaderStickyRow}>
-            <TokenWalletWidget onOpenStore={handleOpenStandardStore} />
-          </View>
-
+        <View style={styles.innerWrapper}>
           {isMatchTimerFinished && (
             <TouchableOpacity
               style={styles.finishGamePrimaryCTA}
@@ -209,8 +202,8 @@ export default function LiveMatchCenterScreen() {
           {/* 3️⃣ Bind the layout reference pointer handle here */}
           <ScrollView
             ref={mainScrollViewRef}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ flexGrow: 1, paddingBottom: 130 }}
+            style={styles.mainScroll}
+            contentContainerStyle={styles.scrollContentContainer}
             showsVerticalScrollIndicator={true}
           >
             <LiveMatchHeader
@@ -262,56 +255,60 @@ export default function LiveMatchCenterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+// =======================================================
+// 🦄 UPDATED PRODUCTION UNISTYLES V3 STYLESHEET REGISTRY
+// =======================================================
+const styles = StyleSheet.create((theme) => ({
   container: {
     flex: 1,
-    backgroundColor: "#0F172A",
+    backgroundColor: theme.colors.background, // Maps safely to Deep Space Navy: #0b1326
   },
-  walletHeaderStickyRow: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 4,
-    backgroundColor: "#0F172A",
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
+  innerWrapper: {
+    flex: 1,
+  },
+  mainScroll: {
+    flex: 1,
+  },
+  scrollContentContainer: {
+    flexGrow: 1,
+    paddingBottom: 130, // Clears the custom match controller anchored at the layout bottom
   },
   centeredContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 32,
+    padding: theme.margins.xl, // 32
   },
   warningText: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast
     fontSize: 18,
     fontWeight: "700",
-    marginBottom: 8,
+    marginBottom: theme.margins.sm,
   },
   subWarningText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Configuration: #94A3B8
     fontSize: 13,
     textAlign: "center",
     lineHeight: 18,
   },
   finishGamePrimaryCTA: {
-    backgroundColor: "#10B981",
+    backgroundColor: theme.colors.accentLightBlue, // Bright Neon Green Action Trigger: #39FF14
     paddingVertical: 14,
-    marginHorizontal: 16,
-    borderRadius: 8,
+    marginHorizontal: theme.margins.md,
+    borderRadius: 4, // Aligned with the 'rounded-custom' design token rule
     alignItems: "center",
     justifyContent: "center",
     marginTop: 6,
     borderWidth: 1,
-    borderColor: "#34D399",
+    borderColor: "#32e612", // Complementary neon green tracking borders
   },
   finishGameCTAText: {
-    color: "#0F172A",
+    color: theme.colors.background, // Strict high-contrast black/navy overlap text: #0b1326
     fontSize: 14,
     fontWeight: "900",
     letterSpacing: 0.5,
   },
-});
+}));
 
 /*
 player dump

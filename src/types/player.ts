@@ -116,6 +116,8 @@ export interface PlayerStoreState {
   suggestedSubGroupSize: () => number;
   calculateRotationInterval: () => number;
 
+  calculateRotationIntervalForPreview: (forcedSize: number | null) => number;
+
   // --- New Option B: Live Match Clock States & Tactical Actuators ---
   liveMatch: LiveMatchState;
   startLiveMatchClock: () => void;

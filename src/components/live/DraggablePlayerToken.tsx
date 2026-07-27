@@ -1,11 +1,13 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hooks
+import { StyleSheet } from "react-native-unistyles";
 import {
   FootballPosition,
   PitchSlotCoordinate,
@@ -109,43 +111,18 @@ export const DraggablePlayerToken = React.memo(
 
     return (
       <GestureDetector gesture={Gesture.Race(panGesture, tapGesture)}>
-        <Animated.View
-          style={[
-            styles.playerToken,
-            isOnField ? styles.playerTokenField : styles.playerTokenBench,
-            animatedStyle,
-          ]}
-        >
+        <Animated.View style={[styles.playerToken(isOnField), animatedStyle]}>
+          <Text style={styles.jerseyText(isOnField)}>{playerIdentifier}</Text>
           <Text
-            style={[styles.jerseyText, isOnField && styles.jerseyTextField]}
-          >
-            {playerIdentifier}
-          </Text>
-          <Text
-            style={[
-              styles.playerNameText,
-              isOnField && styles.playerNameTextField,
-            ]}
+            style={styles.playerNameText(isOnField)}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
             {displayName}
           </Text>
-          <Text
-            style={[
-              styles.largeTimeText,
-              isOnField && styles.largeTimeTextField,
-            ]}
-          >
+          <Text style={styles.largeTimeText(isOnField)}>
             {playtime}
-            <Text
-              style={[
-                styles.smallMinText,
-                isOnField && styles.smallMinTextField,
-              ]}
-            >
-              min
-            </Text>
+            <Text style={styles.smallMinText(isOnField)}>min</Text>
           </Text>
         </Animated.View>
       </GestureDetector>
@@ -163,47 +140,53 @@ export const DraggablePlayerToken = React.memo(
   },
 );
 
-const styles = StyleSheet.create({
-  playerToken: {
-    backgroundColor: "#0284C7",
+// ==========================================
+// 🛠️ TYPE-SAFE UNISTYLES V3 STYLESHEET
+// ==========================================
+const styles = StyleSheet.create((theme) => ({
+  playerToken: (isOnField: boolean) => ({
+    backgroundColor: isOnField ? theme.colors.surface : "#060e20", // #131b2e vs #060e20
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 2,
+    // Active field tiles carry the glowing Highlighter Volt outline
+    borderColor: isOnField
+      ? theme.colors.primaryActionBlue
+      : theme.colors.border, // #d7ff00 vs #31394d
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
     shadowRadius: 4,
     elevation: 6,
-  },
-  playerTokenBench: { width: 58, height: 58, margin: 4, padding: 4 },
-  playerTokenField: { width: 44, height: 44, padding: 1 },
-  jerseyText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "bold",
-    lineHeight: 14,
-  },
-  jerseyTextField: { fontSize: 10, lineHeight: 11 },
-  playerNameText: {
-    color: "#fff",
-    fontSize: 9,
+    width: isOnField ? 44 : 58,
+    height: isOnField ? 44 : 58,
+    margin: isOnField ? 0 : 4,
+    padding: isOnField ? 1 : 4,
+  }),
+  jerseyText: (isOnField: boolean) => ({
+    color: theme.colors.primaryActionBlue, // Glowing volt text output: #d7ff00
+    fontWeight: "800",
+    fontSize: isOnField ? 10 : 12,
+    lineHeight: isOnField ? 11 : 14,
+  }),
+  playerNameText: (isOnField: boolean) => ({
+    color: theme.colors.textPrimary, // High contrast white text
     fontWeight: "500",
     textAlign: "center",
     width: "100%",
-  },
-  playerNameTextField: { fontSize: 7 },
-  largeTimeText: {
-    color: "#38BDF8",
-    fontSize: 11,
+    fontSize: isOnField ? 7 : 9,
+  }),
+  largeTimeText: (isOnField: boolean) => ({
+    color: theme.colors.accentLightBlue, // Vivid Neon Action Green: #39FF14
     fontWeight: "bold",
-    marginTop: 1,
-  },
-  largeTimeTextField: { fontSize: 9, marginTop: 0 },
-  smallMinText: {
-    fontSize: 7,
+    fontSize: isOnField ? 9 : 11,
+    marginTop: isOnField ? 0 : 1,
+  }),
+  smallMinText: (isOnField: boolean) => ({
     fontWeight: "normal",
-    color: "rgba(255,255,255,0.7)",
+    color: "rgba(255, 255, 255, 0.7)", // Semi-translucent label
     marginLeft: 1,
-  },
-  smallMinTextField: { fontSize: 5 },
-});
+    fontSize: isOnField ? 5 : 7,
+  }),
+}));

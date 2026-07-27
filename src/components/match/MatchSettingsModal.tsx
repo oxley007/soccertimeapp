@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Text, TextInput, TouchableOpacity, View } from "react-native";
+// 🦄 Unistyles v3: Direct stylesheet injection to drop runtime hook weight
+import { StyleSheet } from "react-native-unistyles";
 import { MatchConfig, Player } from "../../types/player";
 import { PositionChip } from "../ui/PositionChip";
 
@@ -64,34 +60,36 @@ export function MatchSettingsModal({
     <View style={styles.settingsDropdown}>
       <Text style={styles.formLabel}>Configure Match Details:</Text>
       <View style={styles.inputRow}>
-        <View style={{ flex: 1 }}>
+        <View style={styles.inputFlexColumn}>
           <Text style={styles.formSubLabel}>Total Game Time (mins)</Text>
           <TextInput
             style={styles.input}
             value={localDuration}
             onChangeText={setLocalDuration}
             keyboardType="number-pad"
+            placeholderTextColor="#64748B"
           />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={styles.inputFlexColumn}>
           <Text style={styles.formSubLabel}>Format (e.g., 5, 7, 9, 11)</Text>
           <TextInput
             style={styles.input}
             value={localFieldPositions}
             onChangeText={setLocalFieldPositions}
             keyboardType="number-pad"
+            placeholderTextColor="#64748B"
           />
         </View>
       </View>
 
-      <Text style={[styles.formLabel, { marginTop: 10 }]}>
+      <Text style={styles.formLabelHeadingSpacing}>
         Sub Block Rotation Strategy:
       </Text>
       <Text style={styles.formSubLabel}>
         How many players do you want to sub off at the same time?
       </Text>
 
-      <View style={[styles.positionSelectorRow, { flexWrap: "wrap", gap: 6 }]}>
+      <View style={styles.strategySelectorGrid}>
         <PositionChip
           label="Auto"
           isActive={matchConfig.subGroupSizeOverride === null}
@@ -125,10 +123,14 @@ export function MatchSettingsModal({
       </View>
 
       <View style={styles.actionRow}>
-        <TouchableOpacity onPress={onClose}>
+        <TouchableOpacity onPress={onClose} activeOpacity={0.7}>
           <Text style={styles.cancelText}>Cancel</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.applyBtn} onPress={handleSave}>
+        <TouchableOpacity
+          style={styles.applyBtn}
+          onPress={handleSave}
+          activeOpacity={0.7}
+        >
           <Text style={styles.submitBtnText}>Save Match Details</Text>
         </TouchableOpacity>
       </View>
@@ -136,20 +138,30 @@ export function MatchSettingsModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   settingsDropdown: {
-    backgroundColor: "#0F172A",
+    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
     padding: 12,
     borderRadius: 8,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // Structural Border: #31394d
   },
   formLabel: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Text: #94A3B8
     fontSize: 11,
     fontWeight: "700",
     marginTop: 4,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  formLabelHeadingSpacing: {
+    color: theme.colors.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+    marginTop: 10,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
   formSubLabel: {
     color: "#64748B",
@@ -163,19 +175,23 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 8,
   },
+  inputFlexColumn: {
+    flex: 1,
+  },
   input: {
-    backgroundColor: "#0F172A",
-    color: "#F8FAFC",
+    backgroundColor: theme.colors.inputBg, // Dark Input Canvas Surface: #060e20
+    color: theme.colors.textPrimary, // High Contrast White text output
     padding: 12,
     borderRadius: 6,
     fontSize: 15,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // #31394d
   },
-  positionSelectorRow: {
+  strategySelectorGrid: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 4,
+    justifyContent: "flex-start",
+    flexWrap: "wrap",
+    gap: 6,
     marginBottom: 6,
     marginTop: 4,
   },
@@ -186,19 +202,23 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   cancelText: {
-    color: "#EF4444",
+    color: theme.colors.danger, // Destructive Alert Red: #ef4444
     fontSize: 12,
     fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
   },
   applyBtn: {
-    backgroundColor: "#0284C7",
-    padding: 10,
+    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Action Green: #39FF14
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: 6,
     alignItems: "center",
+    justifyContent: "center",
   },
   submitBtnText: {
-    color: "#F8FAFC",
-    fontSize: 15,
+    color: "#0b1326", // Strict Deep Space Dark Navy overlay text override
+    fontSize: 14,
     fontWeight: "700",
   },
-});
+}));

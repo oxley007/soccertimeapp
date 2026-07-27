@@ -155,8 +155,11 @@ jest.mock("react-native-purchases", () => {
 });
 
 // --- 6. Mock Expo SQLite Native Layer with Global Asynchronous Spy Hooks ---
-const mockRunSync = jest.fn(() => ({ lastInsertRowId: 1, changes: 1 }));
-const mockGetAllSync = jest.fn(() => []);
+const mockRunSync = jest.fn((sql?: string, params?: any[]) => ({
+  lastInsertRowId: 1,
+  changes: 1,
+}));
+const mockGetAllSync = jest.fn((sql?: string, params?: any[]) => []);
 
 jest.mock("expo-sqlite", () => {
   // Safe asynchronous promise-resolved wrappers mirroring the synchronous behavior

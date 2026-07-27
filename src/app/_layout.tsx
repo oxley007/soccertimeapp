@@ -1,13 +1,15 @@
 // src/app/_layout.tsx
 import * as Sentry from "@sentry/react-native";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import * as SQLite from "expo-sqlite";
 import { useEffect, useState } from "react";
-import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useRevenueCatListener } from "../hooks/useRevenueCatListener";
 import "../services/firebase";
 import { RevenueCatService } from "../services/revenueCatService";
+
+// 🦄 INITIALISE UNISTYLES V3 RUNTIME ENGINE BEFORE COMPONENT MOUNT
+import "../theme/unistyles";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 
@@ -27,7 +29,6 @@ if (sentryDsn && sentryDsn.trim() !== "" && sentryDsn.startsWith("http")) {
 }
 
 function RootLayout() {
-  const colorScheme = useColorScheme();
   const [isDbReady, setIsDbReady] = useState(false);
 
   useEffect(() => {
@@ -67,9 +68,8 @@ function RootLayout() {
   if (!isDbReady) {
     return (
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <ThemeProvider
-          value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
-        >
+        {/* Force DarkTheme to match Unistyles v3 dark environment */}
+        <ThemeProvider value={DarkTheme}>
           <AnimatedSplashOverlay />
         </ThemeProvider>
       </GestureHandlerRootView>
@@ -78,7 +78,8 @@ function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+      {/* Force DarkTheme to match Unistyles v3 dark environment */}
+      <ThemeProvider value={DarkTheme}>
         <AnimatedSplashOverlay />
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />

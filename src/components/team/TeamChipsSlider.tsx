@@ -1,10 +1,6 @@
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+// 🦄 V3 Paradigm: Direct unistyles StyleSheet injection
+import { StyleSheet } from "react-native-unistyles";
 import { Team } from "../../types/player";
 
 interface TeamChipsSliderProps {
@@ -29,34 +25,33 @@ export function TeamChipsSlider({
         showsHorizontalScrollIndicator={false}
         style={styles.teamSlider}
       >
-        {teams.map((t) => (
-          <TouchableOpacity
-            key={t.id}
-            style={[
-              styles.teamChip,
-              currentTeamId === t.id && styles.teamChipActive,
-            ]}
-            onPress={() => onSelectTeam(t.id)}
-          >
-            <Text
-              style={[
-                styles.teamChipText,
-                currentTeamId === t.id && styles.teamChipTextActive,
-              ]}
+        {teams.map((t) => {
+          const isActive = currentTeamId === t.id;
+          return (
+            <TouchableOpacity
+              key={t.id}
+              style={styles.teamChip(isActive)}
+              onPress={() => onSelectTeam(t.id)}
+              activeOpacity={0.7}
             >
-              {t.name}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text style={styles.teamChipText(isActive)}>{t.name}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       <View style={styles.controlsRow}>
-        <TouchableOpacity style={styles.actionBtn} onPress={onStartEdit}>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={onStartEdit}
+          activeOpacity={0.7}
+        >
           <Text style={styles.btnIcon}>✏️</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.actionBtn, styles.deleteBtn]}
+          style={styles.deleteBtn}
           onPress={onDeleteConfirm}
+          activeOpacity={0.7}
         >
           <Text style={styles.btnIcon}>🗑️</Text>
         </TouchableOpacity>
@@ -64,56 +59,55 @@ export function TeamChipsSlider({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
-    marginTop: 4,
+    marginBottom: theme.margins.xs,
+    marginTop: theme.margins.xs,
   },
   teamSlider: {
     flexDirection: "row",
   },
-  teamChip: {
-    backgroundColor: "#0F172A",
+  teamChip: (isActive: boolean) => ({
+    backgroundColor: isActive ? "#d7ff00" : theme.colors.inputBg, // Active Volt vs Dark #060e20 background
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
-    marginRight: 8,
+    marginRight: theme.margins.sm,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: isActive ? "#d7ff00" : theme.colors.inputBg, // Highlight variant boundary lines
     justifyContent: "center",
-  },
-  teamChipActive: {
-    backgroundColor: "#0284C7",
-    borderColor: "#38BDF8",
-  },
-  teamChipText: {
-    color: "#94A3B8",
+  }),
+  teamChipText: (isActive: boolean) => ({
+    color: isActive ? "#0b1326" : theme.colors.textSecondary, // Deep navy high-contrast layout overlap text
     fontSize: 13,
-    fontWeight: "600",
-  },
-  teamChipTextActive: {
-    color: "#F8FAFC",
-    fontWeight: "700",
-  },
+    fontWeight: isActive ? "700" : "600",
+  }),
   controlsRow: {
     flexDirection: "row",
     gap: 6,
-    paddingLeft: 8,
+    paddingLeft: theme.margins.sm,
     borderLeftWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
   },
   actionBtn: {
-    backgroundColor: "#334155",
-    padding: 6,
-    borderRadius: 6,
+    backgroundColor: theme.colors.border, // Brand Bright Border Color matching UI spec
+    padding: 8,
+    borderRadius: 4,
+    justifyContent: "center",
+    alignItems: "center",
   },
   deleteBtn: {
-    backgroundColor: "#7F1D1D",
+    backgroundColor: "rgba(239, 68, 68, 0.2)", // Unified translucent alert danger background
+    padding: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "rgba(239, 68, 68, 0.3)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   btnIcon: {
     fontSize: 12,
   },
-});
+}));

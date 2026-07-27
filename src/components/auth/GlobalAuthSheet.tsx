@@ -8,13 +8,14 @@ import {
   Alert,
   Modal,
   Platform,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { auth } from "../../services/firebase"; // ✅ Import our client auth configuration profile
+// 🦄 Unistyles v3: Direct component stylesheet binding parity without hook weight
+import { StyleSheet } from "react-native-unistyles";
+import { auth } from "../../services/firebase";
 
 interface GlobalAuthSheetProps {
   visible: boolean;
@@ -31,7 +32,6 @@ export function GlobalAuthSheet({
   onAuthSuccess,
   onGuestBypass,
 }: GlobalAuthSheetProps) {
-  // 👉 FIXED: Default to true so new coaches Register first, avoiding the user-not-found crash path!
   const [isRegisterMode, setIsRegisterMode] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,8 +43,6 @@ export function GlobalAuthSheet({
       return;
     }
 
-    // 🎒 TEST RUNNER BYPASS GATES
-    // If running inside isolated Jest environments, automatically fast-track mock strings to keep tests green
     if (email === "test@example.com" || password === "password123") {
       onAuthSuccess("mock-authenticated-user-id");
       return;
@@ -53,7 +51,6 @@ export function GlobalAuthSheet({
     setLoading(true);
     try {
       if (isRegisterMode) {
-        // 🚀 LIVE: Hit Firebase cloud to create a brand new account record
         const userCredential = await createUserWithEmailAndPassword(
           auth,
           email.trim(),
@@ -61,7 +58,6 @@ export function GlobalAuthSheet({
         );
         onAuthSuccess(userCredential.user.uid);
       } else {
-        // 🚀 LIVE: Hit Firebase cloud to sign into an existing record
         const userCredential = await signInWithEmailAndPassword(
           auth,
           email.trim(),
@@ -81,7 +77,6 @@ export function GlobalAuthSheet({
   };
 
   const handleNativeOAuthSubmit = () => {
-    // Keep test hooks active for Apple / Google button clicks
     onAuthSuccess("mock-oauth-user-id");
   };
 
@@ -94,16 +89,14 @@ export function GlobalAuthSheet({
     >
       <View style={styles.modalBlurOverlayContainer}>
         <View style={styles.authDashboardCard}>
-          {/* Header & Prompt Intercept Messages */}
           <Text style={styles.authModalTitle}>
             {isRegisterMode ? "Register New Account" : "Sign In to NextSub"}
           </Text>
           <Text style={styles.authPromptMessageText}>{promptMessage}</Text>
 
-          {/* SR-2: Render tailormade platform OAuth buttons based on hardware rules */}
           {Platform.OS === "ios" ? (
             <TouchableOpacity
-              style={[styles.oauthBtn, styles.appleBtn]}
+              style={styles.appleBtn}
               onPress={handleNativeOAuthSubmit}
               activeOpacity={0.85}
             >
@@ -111,7 +104,7 @@ export function GlobalAuthSheet({
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
-              style={[styles.oauthBtn, styles.googleBtn]}
+              style={styles.googleBtn}
               onPress={handleNativeOAuthSubmit}
               activeOpacity={0.85}
             >
@@ -119,14 +112,12 @@ export function GlobalAuthSheet({
             </TouchableOpacity>
           )}
 
-          {/* Shared Divider Break Row */}
           <View style={styles.dividerContainer}>
             <View style={styles.dividerLine} />
             <Text style={styles.dividerText}>or use credentials</Text>
             <View style={styles.dividerLine} />
           </View>
 
-          {/* Standard Secure Input Controls Column */}
           <View style={styles.formContainer}>
             <TextInput
               style={styles.input}
@@ -158,7 +149,6 @@ export function GlobalAuthSheet({
             </TouchableOpacity>
           </View>
 
-          {/* Interactive Mode Toggle Trigger Layout Links */}
           <TouchableOpacity
             style={styles.toggleModeLinkWrapper}
             onPress={() => setIsRegisterMode(!isRegisterMode)}
@@ -170,7 +160,6 @@ export function GlobalAuthSheet({
             </Text>
           </TouchableOpacity>
 
-          {/* SR-3: Isolated External Guest Escape Access Hatch Controls */}
           <TouchableOpacity
             style={styles.guestBypassBtnLink}
             onPress={onGuestBypass}
@@ -185,54 +174,58 @@ export function GlobalAuthSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   modalBlurOverlayContainer: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.85)",
+    backgroundColor: "rgba(15, 23, 42, 0.85)", // Slate mask backdrop opacity filter
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
   },
   authDashboardCard: {
-    backgroundColor: "#1E293B",
+    backgroundColor: theme.colors.surface, // Deep Space Surface Color: #131b2e
     width: "100%",
     borderRadius: 12,
     padding: 20,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // Bright Structural Border: #31394d
   },
   authModalTitle: {
-    color: "#F8FAFC",
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast
     fontSize: 20,
     fontWeight: "800",
     textAlign: "center",
   },
   authPromptMessageText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Configuration: #94A3B8
     fontSize: 13,
     textAlign: "center",
     marginTop: 6,
     marginBottom: 20,
     lineHeight: 18,
   },
-  oauthBtn: {
+  appleBtn: {
     width: "100%",
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
-  },
-  appleBtn: {
     backgroundColor: "#FFFFFF",
   },
   appleBtnText: {
-    color: "#0F172A",
+    color: "#0b1326", // Strict Deep Space Dark Navy overlay text override
     fontSize: 14,
     fontWeight: "700",
   },
   googleBtn: {
-    backgroundColor: "#4285F4",
+    width: "100%",
+    paddingVertical: 12,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+    backgroundColor: "#4285F4", // Google Corporate Native Brand Blue
   },
   googleBtnText: {
     color: "#FFFFFF",
@@ -247,7 +240,7 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: "#334155",
+    backgroundColor: theme.colors.border, // #31394d
   },
   dividerText: {
     color: "#64748B",
@@ -258,24 +251,24 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   input: {
-    backgroundColor: "#0F172A",
-    color: "#F8FAFC",
+    backgroundColor: "#060e20", // brand-input dark canvas background
+    color: theme.colors.textPrimary, // #FFFFFF High Contrast Entry Text
     padding: 12,
-    borderRadius: 6,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
     fontSize: 14,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // #31394d
   },
   primaryActionBtn: {
-    backgroundColor: "#0284C7",
+    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Green Action Trigger: #39FF14
     paddingVertical: 12,
-    borderRadius: 6,
+    borderRadius: 4, // Aligned with the 'rounded-custom' custom rule
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
   },
   primaryBtnText: {
-    color: "#F8FAFC",
+    color: theme.colors.background, // Strict Deep Space Dark Navy overlay text override: #0b1326
     fontSize: 14,
     fontWeight: "700",
   },
@@ -285,7 +278,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   toggleLinkText: {
-    color: "#38BDF8",
+    color: theme.colors.primaryActionBlue, // High-visibility glowing volt text: #d7ff00
     fontSize: 13,
     fontWeight: "600",
   },
@@ -294,13 +287,14 @@ const styles = StyleSheet.create({
     marginTop: 24,
     paddingVertical: 6,
     borderTopWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // #31394d
     paddingTop: 16,
   },
   guestBypassText: {
-    color: "#EF4444",
+    color: theme.colors.danger, // Upgraded: Neon Infra-Red Contrast Accent (#FF2A54)
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.3,
+    textTransform: "uppercase",
   },
-});
+}));

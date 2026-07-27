@@ -6,7 +6,9 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
+// 🦄 Unistyles v3: Drop runtime hooks, map directly to Unistyles-backed StyleSheet
+import { StyleSheet } from "react-native-unistyles";
 import { analyticsService } from "../../services/analytics";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { SubstitutionRecommendation } from "../../types/player";
@@ -39,6 +41,10 @@ export const LiveMatchNextSubPanel = forwardRef<
     (state) => state.requestPaidSubstitutionRecommendation,
   );
 
+  const calculateRotationIntervalForPreview = usePlayerStore(
+    (state) => state.calculateRotationIntervalForPreview,
+  );
+
   const [recommendations, setRecommendations] = useState<
     SubstitutionRecommendation[]
   >([]);
@@ -63,7 +69,6 @@ export const LiveMatchNextSubPanel = forwardRef<
     setLocalFieldPositions(matchConfig.totalFieldPositions.toString());
   }, [matchConfig.matchDuration, matchConfig.totalFieldPositions]);
 
-  // 🟢 EXPOSE THE INTERNAL CALCULATOR DIRECTLY UP TO THE TAB BAR INTERACTION LISTENER
   useImperativeHandle(ref, () => ({
     triggerReveal() {
       handleRevealRecommendations();
@@ -134,15 +139,12 @@ export const LiveMatchNextSubPanel = forwardRef<
     Alert.alert("Success", "Match parameters updated cleanly.");
   };
 
+  // 2. Clear out the old mutating layout code block and use the pure store computation
   const getPreviewIntervalText = (forcedSize: number | null) => {
-    const originalOverride = matchConfig.subGroupSizeOverride;
-    updateMatchConfig({ subGroupSizeOverride: forcedSize });
-    const computedInterval = calculateRotationInterval();
-    updateMatchConfig({ subGroupSizeOverride: originalOverride });
+    const computedInterval = calculateRotationIntervalForPreview(forcedSize);
     return `(every ${computedInterval.toFixed(0)}m)`;
   };
 
-  // Keep hidden out of layout space until the coach taps the main orange button
   if (!hasUnlocked) return null;
 
   return (
@@ -167,7 +169,7 @@ export const LiveMatchNextSubPanel = forwardRef<
         <View style={styles.headerInfoMetricsLine}>
           <View style={styles.textWithIconWrapper}>
             <View style={styles.iconBgContainer}>
-              <Ionicons name="alert" size={12} color="#0F172A" />
+              <Ionicons name="alert" size={12} color="#0b1326" />
             </View>
             <Text style={styles.blockGoalTitle}>
               Currently set to swap{" "}
@@ -176,9 +178,14 @@ export const LiveMatchNextSubPanel = forwardRef<
                 {currentSubBlockSize === 1 ? "sub" : "subs"}
               </Text>{" "}
               at each block.{" "}
-              <Text style={styles.changeSettingsLinkText}>
-                (tap settings to change)
-              </Text>
+              <TouchableOpacity
+                onPress={() => setSettingsVisible(true)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.changeSettingsLinkText}>
+                  (tap settings to change)
+                </Text>
+              </TouchableOpacity>
             </Text>
           </View>
           <TouchableOpacity
@@ -186,6 +193,7 @@ export const LiveMatchNextSubPanel = forwardRef<
               setRecommendations([]);
               setHasUnlocked(false);
             }}
+            activeOpacity={0.7}
           >
             <Text style={styles.clearLinkText}>Clear View</Text>
           </TouchableOpacity>
@@ -194,7 +202,7 @@ export const LiveMatchNextSubPanel = forwardRef<
         {recommendations.length > 0 &&
           recommendations.length < currentSubBlockSize && (
             <View style={styles.shortfallWarningContainer}>
-              <Ionicons name="information-circle" size={14} color="#F59E0B" />
+              <Ionicons name="information-circle" size={14} color="#EAB308" />
               <Text style={styles.shortfallWarningText}>
                 Only {recommendations.length} bench players currently have less
                 playtime than field players.
@@ -222,6 +230,7 @@ export const LiveMatchNextSubPanel = forwardRef<
                     {rec.playerOffMinutes} mins played
                   </Text>
                 </View>
+
                 <Text style={styles.arrowIconDirection}>➔</Text>
                 <View style={styles.playerColumnInfo}>
                   <Text style={styles.labelOn}>
@@ -238,8 +247,9 @@ export const LiveMatchNextSubPanel = forwardRef<
               <TouchableOpacity
                 style={styles.actionIconButton}
                 onPress={() => handleApplySingleSwap(rec, index)}
+                activeOpacity={0.7}
               >
-                <Ionicons name="swap-horizontal" size={18} color="#FFFFFF" />
+                <Ionicons name="swap-horizontal" size={18} color="#0b1326" />
               </TouchableOpacity>
             </View>
           ))
@@ -247,12 +257,13 @@ export const LiveMatchNextSubPanel = forwardRef<
         <TouchableOpacity
           style={styles.refreshPaidButton}
           onPress={handlePaidRefresh}
+          activeOpacity={0.7}
         >
           <Ionicons
             name="refresh"
             size={14}
             color="#38BDF8"
-            style={{ marginRight: 4 }}
+            style={styles.refreshIconSpacing}
           />
           <Text style={styles.refreshPaidButtonText}>
             Recalculate & Refresh Suggestions
@@ -264,15 +275,15 @@ export const LiveMatchNextSubPanel = forwardRef<
   );
 });
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create((theme) => ({
   container: {
-    marginHorizontal: 16,
+    marginHorizontal: theme.margins.md,
     marginVertical: 12,
-    backgroundColor: "#1E293B", // Card Surface Box
+    backgroundColor: theme.colors.surface, // Brand Space Surface Layer: #131b2e
     borderRadius: 12,
     padding: 4,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border, // Structural Border Layer: #31394d
   },
   resultBox: {
     padding: 12,
@@ -283,7 +294,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10,
     borderBottomWidth: 1,
-    borderColor: "#334155",
+    borderColor: theme.colors.border,
     paddingBottom: 8,
     gap: 12,
   },
@@ -294,7 +305,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconBgContainer: {
-    backgroundColor: "#EAB308", // Alert High-Contrast Yellow
+    backgroundColor: theme.colors.alertYellow, // Alert High-Contrast Yellow: #EAB308
     width: 20,
     height: 20,
     borderRadius: 10,
@@ -302,29 +313,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   blockGoalTitle: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary, // Muted Slate Text Profile: #94A3B8
     fontSize: 12,
     fontWeight: "500",
     flexShrink: 1,
     lineHeight: 16,
   },
   changeSettingsLinkText: {
-    color: "#38BDF8", // Accent Light Blue
+    color: theme.colors.accentLightBlue, // Accent Light Blue: #38BDF8
     fontWeight: "600",
-    textDecorationLine: "underline",
   },
   clearLinkText: {
-    color: "#EF4444",
+    color: theme.colors.danger, // Destructive Alert Red: #ef4444
     fontSize: 11,
     fontWeight: "600",
   },
   recRowItemCard: {
-    backgroundColor: "#0F172A", // Slate Dark Canvas
+    backgroundColor: "#060e20", // brand-input canvas blend layer background
     borderRadius: 8,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: "#1E293B",
+    borderColor: theme.colors.border,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -342,17 +352,17 @@ const styles = StyleSheet.create({
   labelOff: {
     fontSize: 10,
     fontWeight: "bold",
-    color: "#EF4444",
+    color: theme.colors.danger,
     marginBottom: 1,
   },
   labelOn: {
     fontSize: 10,
     fontWeight: "bold",
-    color: "#10B981",
+    color: "#10B981", // Standard success metrics green status label
     marginBottom: 1,
   },
   pName: {
-    color: "#FFFFFF",
+    color: theme.colors.textPrimary, // High Contrast White Text Output: #FFFFFF
     fontSize: 13,
     fontWeight: "600",
   },
@@ -367,7 +377,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   actionIconButton: {
-    backgroundColor: "#0284C7", // Primary Action Blue
+    backgroundColor: theme.colors.primaryActionBlue, // 🎯 Synchronised perfectly to our glowing Highlighter Volt color spec (#d7ff00)
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -375,7 +385,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   emptyText: {
-    color: "#94A3B8",
+    color: theme.colors.textSecondary,
     textAlign: "center",
     fontSize: 13,
     paddingVertical: 12,
@@ -383,16 +393,16 @@ const styles = StyleSheet.create({
   shortfallWarningContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#78350F20",
+    backgroundColor: "rgba(234, 179, 8, 0.12)", // Warning overlay container
     borderWidth: 1,
-    borderColor: "#F59E0B40",
+    borderColor: "rgba(234, 179, 8, 0.25)",
     padding: 8,
     borderRadius: 8,
     marginBottom: 10,
     gap: 6,
   },
   shortfallWarningText: {
-    color: "#FBBF24",
+    color: theme.colors.alertYellow,
     fontSize: 11,
     fontWeight: "500",
     flexShrink: 1,
@@ -401,30 +411,33 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#0C4A6E",
+    backgroundColor: "rgba(2, 132, 199, 0.15)", // Translucent paid tier container
     borderWidth: 1,
-    borderColor: "#0284C7", // Primary Action Blue
+    borderColor: theme.colors.accentLightBlue,
     borderRadius: 8,
     paddingVertical: 10,
     marginTop: 6,
   },
+  refreshIconSpacing: {
+    marginRight: 4,
+  },
   refreshPaidButtonText: {
-    color: "#38BDF8", // Accent Light Blue
+    color: theme.colors.accentLightBlue,
     fontSize: 12,
     fontWeight: "600",
   },
   refreshCostBadge: {
-    color: "#FFF",
+    color: "#0b1326", // Strict high-contrast overlap text
     fontSize: 10,
     fontWeight: "700",
-    backgroundColor: "#0284C7", // Primary Action Blue
+    backgroundColor: theme.colors.accentLightBlue,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     marginLeft: 8,
   },
   yellowTextHighlight: {
-    color: "#EAB308", // Alert High-Contrast Yellow
+    color: theme.colors.alertYellow,
     fontWeight: "700",
   },
-});
+}));
