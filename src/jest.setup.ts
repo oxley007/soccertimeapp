@@ -221,3 +221,60 @@ jest.mock("firebase/auth", () => ({
   ),
   signOut: jest.fn(() => Promise.resolve()),
 }));
+
+// ====================================================================
+// 🧪 PURE VIRTUAL MOCKS TO SHIELD JEST FROM UNISTYLES V3 JSI ENGINES
+// ====================================================================
+
+// Mock the Nitro Modules JSI core specification calls cleanly
+jest.mock("react-native-nitro-modules", () => {
+  return {
+    NitroModules: {
+      getNativeModule: jest.fn(() => ({
+        registerShadowView: jest.fn(),
+        unregisterShadowView: jest.fn(),
+      })),
+      createHybridObject: jest.fn(() => ({
+        registerShadowView: jest.fn(),
+        unregisterShadowView: jest.fn(),
+      })),
+    },
+  };
+});
+
+// Mock the Unistyles compilation layer to return plain tokens instantly
+jest.mock("react-native-unistyles", () => {
+  return {
+    StyleSheet: {
+      configure: jest.fn(),
+      create: (stylesOrFn: any) => {
+        // Automatically inject high-visibility pitch palette tokens when evaluating components
+        if (typeof stylesOrFn === "function") {
+          return stylesOrFn({
+            colors: {
+              background: "#0b1326",
+              surface: "#131b2e",
+              textPrimary: "#FFFFFF",
+              textSecondary: "#94A3B8",
+              border: "#31394d",
+              inputBg: "#060e20",
+              accentLightBlue: "#39FF14",
+              primaryActionBlue: "#d7ff00",
+              alertYellow: "#EAB308",
+              featureOrange: "#F97316",
+              danger: "#FF2A54",
+            },
+            margins: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+          });
+        }
+        return stylesOrFn;
+      },
+    },
+    UnistylesRuntime: {
+      setTheme: jest.fn(),
+      theme: "dark",
+      getTheme: jest.fn(() => "dark"),
+      hasTheme: jest.fn(() => true),
+    },
+  };
+});

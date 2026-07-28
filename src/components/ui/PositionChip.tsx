@@ -64,7 +64,7 @@ const styles = StyleSheet.create((theme) => ({
 
     // 🎯 CONSOLIDATED BACKGROUND MAPPINGS (Single declaration - duplicate completely removed!)
     backgroundColor: isPreferred
-      ? "rgba(255, 42, 84, 0.15)" // Translucent Neon Infra-Red background glow
+      ? "rgba(255, 82, 84, 0.55)" // Translucent Neon Infra-Red background glow
       : isActive
         ? theme.colors.primaryActionBlue // Solid Highlighter Volt fill when actively toggled
         : "#060e20", // Default brand-input dark canvas background fallback
