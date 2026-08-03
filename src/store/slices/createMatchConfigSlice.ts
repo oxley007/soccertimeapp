@@ -7,6 +7,8 @@ export interface MatchConfigSlice {
   calculateTargetPlaytime: () => number;
   suggestedSubGroupSize: () => number;
   calculateRotationInterval: () => number;
+  // ✅ FIX: Declare the missing method signature here to satisfy the compiler
+  calculateRotationIntervalForPreview: (forcedSize: number | null) => number;
 }
 
 export const createMatchConfigSlice: StateCreator<

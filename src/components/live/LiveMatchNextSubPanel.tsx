@@ -212,7 +212,7 @@ export const LiveMatchNextSubPanel = forwardRef<
 
         {recommendations.length === 0 ? (
           <Text style={styles.emptyText}>
-            Roster balances match engine metrics cleanly.
+            Playtime is equally balanced for each player
           </Text>
         ) : (
           recommendations.map((rec, index) => (

@@ -1,5 +1,5 @@
-import * as SQLite from "expo-sqlite";
 import { StateCreator } from "zustand";
+import { DatabaseService } from "../../services/databaseService";
 import { syncMatchToFirebase } from "../../services/firebaseServices";
 import {
   HistoricalPlayerMatchStats,
@@ -38,6 +38,8 @@ export interface LiveMatchSlice {
   updateMatchScore: (homeDelta: number, awayDelta: number) => void;
   resetPlaygroundWithoutSaving: () => void;
 }
+
+let matchCompletionLockInProgress = false;
 
 export const createLiveMatchSlice: StateCreator<
   PlayerStoreState,
@@ -285,8 +287,11 @@ export const createLiveMatchSlice: StateCreator<
   },
 
   requestPaidSubstitutionRecommendation: () => {
-    const didDeduct = (get() as any).deductToken();
+    const didDeduct = get().deductToken();
     if (!didDeduct) {
+      console.warn(
+        "[LiveMatchSlice] Paid recommendation blocked: Insufficient wallet balance.",
+      );
       return { success: false, data: null };
     }
     const recommendation = get().calculateSubstitutionRecommendations();
@@ -320,83 +325,30 @@ export const createLiveMatchSlice: StateCreator<
     }),
 
   completeMatchAndHandover: async (userId, matchId) => {
+    // 🛡️ REJECTION BLOCK: If a submission loop pass is already processing, instantly abort!
+    if (matchCompletionLockInProgress) {
+      console.warn(
+        "[LiveMatchSlice] Intercepted duplicate multi-tap submission request. Aborting execution thread.",
+      );
+      return;
+    }
+
     const currentPlayers = get().players;
     const currentTeamId = get().currentTeamId;
-
     const finalHomeScore = get().liveMatch.homeScore ?? 0;
     const finalAwayScore = get().liveMatch.awayScore ?? 0;
 
-    // 🚀 OPEN DATABASE ASYNCHRONOUSLY FIRST
-    const db = await SQLite.openDatabaseAsync("team_stats.db");
-
-    // 👉 SCHEMA MIGRATION: Adjusted for safe async execution
     try {
-      if (process.env.NODE_ENV === "test") {
-        await db.runAsync(
-          "ALTER TABLE player_match_history ADD COLUMN homeScore INTEGER DEFAULT 0",
+      // Engage the transaction lock gate
+      matchCompletionLockInProgress = true;
+
+      // 1. ✅ STEP 1: Execute all native SQLite database writes SEQUENTIALLY inside the concurrency mutex
+      await DatabaseService.executeWriteTransaction(async (db) => {
+        const participatingPlayers = currentPlayers.filter(
+          (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
         );
-        await db.runAsync(
-          "ALTER TABLE player_match_history ADD COLUMN awayScore INTEGER DEFAULT 0",
-        );
-      } else {
-        const tableInfo: any[] = await db.getAllAsync(
-          `PRAGMA table_info(player_match_history)`,
-        );
-        const existingColumns = tableInfo.map((col: any) => col.name);
 
-        if (!existingColumns.includes("homeScore")) {
-          await db.runAsync(
-            "ALTER TABLE player_match_history ADD COLUMN homeScore INTEGER DEFAULT 0",
-          );
-        }
-        if (!existingColumns.includes("awayScore")) {
-          await db.runAsync(
-            "ALTER TABLE player_match_history ADD COLUMN awayScore INTEGER DEFAULT 0",
-          );
-        }
-      }
-    } catch (migrationError) {
-      console.error("SQLite safe migration bypassed:", migrationError);
-    }
-
-    const firebaseUploadPayload: Player[] = currentPlayers
-      .filter(
-        (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
-      )
-      .map((player: Player) => {
-        const newMatchRecord: HistoricalPlayerMatchStats = {
-          matchId: matchId,
-          totalTimeOnField: player.currentMatchOnFieldMinutes,
-          totalTimeAsSub: player.currentMatchAsSubMinutes,
-          positionBreakdown: [...player.currentMatchPositionRecords],
-        };
-        return { ...player, historicalStats: [newMatchRecord] };
-      });
-
-    if (
-      userId &&
-      userId !== "guest_coach" &&
-      userId.trim().length > 0 &&
-      firebaseUploadPayload.length > 0
-    ) {
-      try {
-        await syncMatchToFirebase(
-          userId,
-          matchId,
-          firebaseUploadPayload,
-          finalHomeScore,
-          finalAwayScore,
-        );
-      } catch (error) {
-        console.error("Firebase cloud sync failed:", error);
-      }
-    }
-
-    const updatedStorePlayers: Player[] = currentPlayers.map(
-      (player: Player) => {
-        if (player.teamId !== currentTeamId) return player;
-
-        if (player.isAttending === true) {
+        for (const player of participatingPlayers) {
           const totalTimeOnField = player.currentMatchOnFieldMinutes;
           const totalTimeAsSub = player.currentMatchAsSubMinutes;
           const positionBreakdownStr = JSON.stringify(
@@ -404,24 +356,28 @@ export const createLiveMatchSlice: StateCreator<
           );
 
           try {
-            const paramMatchId = matchId || `match-unknown-${Date.now()}`;
-            const paramPlayerId = player.id || "unknown_player";
-            const paramOnField =
-              typeof totalTimeOnField === "number" ? totalTimeOnField : 0;
-            const paramAsSub =
-              typeof totalTimeAsSub === "number" ? totalTimeAsSub : 0;
-            const paramBreakdown = positionBreakdownStr || "[]";
-            const paramHomeScore =
-              typeof finalHomeScore === "number" ? finalHomeScore : 0;
-            const paramAwayScore =
-              typeof finalAwayScore === "number" ? finalAwayScore : 0;
+            const paramMatchId = String(
+              matchId || `match-unknown-${Date.now()}`,
+            ).trim();
+            const paramPlayerId = String(player.id || "unknown_player").trim();
+            const paramOnField = Number.isInteger(totalTimeOnField)
+              ? totalTimeOnField
+              : 0;
+            const paramAsSub = Number.isInteger(totalTimeAsSub)
+              ? totalTimeAsSub
+              : 0;
+            const paramBreakdown = String(positionBreakdownStr || "[]").trim();
+            const paramHomeScore = Number.isInteger(finalHomeScore)
+              ? finalHomeScore
+              : 0;
+            const paramAwayScore = Number.isInteger(finalAwayScore)
+              ? finalAwayScore
+              : 0;
 
-            // Note: Running these in the background as fires-and-forgets is safe,
-            // or you can add async await constraints if you want strict sequential checking.
-            db.runAsync(
+            await db.runAsync(
               `INSERT INTO player_match_history 
-                (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown, homeScore, awayScore) 
-                VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown, homeScore, awayScore) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?)`,
               [
                 paramMatchId,
                 paramPlayerId,
@@ -433,9 +389,51 @@ export const createLiveMatchSlice: StateCreator<
               ],
             );
           } catch (e) {
-            console.error("Failed writing player stats to SQLite:", e);
+            console.error(
+              `❌ Failed writing stats to SQLite for player ${player.name}:`,
+              e,
+            );
           }
         }
+      });
+
+      // 2. 🚀 STEP 2: Handle optional external cloud Firebase syncing
+      const firebaseUploadPayload: Player[] = currentPlayers
+        .filter(
+          (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
+        )
+        .map((player: Player) => {
+          const newMatchRecord: HistoricalPlayerMatchStats = {
+            matchId: matchId,
+            totalTimeOnField: player.currentMatchOnFieldMinutes,
+            totalTimeAsSub: player.currentMatchAsSubMinutes,
+            positionBreakdown: [...player.currentMatchPositionRecords],
+          };
+          return { ...player, historicalStats: [newMatchRecord] };
+        });
+
+      if (
+        userId &&
+        userId !== "guest_coach" &&
+        userId.trim().length > 0 &&
+        firebaseUploadPayload.length > 0
+      ) {
+        try {
+          await syncMatchToFirebase(
+            userId,
+            matchId,
+            firebaseUploadPayload,
+            finalHomeScore,
+            finalAwayScore,
+          );
+        } catch (error) {
+          console.error("Firebase cloud sync failed:", error);
+        }
+      }
+
+      // 3. ✅ STEP 3: Reset local memory player instances synchronously
+      const updatedStorePlayers = currentPlayers.map((player: Player) => {
+        if (player.teamId !== currentTeamId) return player;
 
         return {
           ...player,
@@ -446,24 +444,28 @@ export const createLiveMatchSlice: StateCreator<
           pitchCoordinates: null,
           historicalStats: [] as HistoricalPlayerMatchStats[],
         };
-      },
-    );
+      });
 
-    set((state) => ({
-      ...state,
-      players: updatedStorePlayers,
-      liveMatch: {
-        activeMatchId: null,
-        isActive: false,
-        elapsedSeconds: 0,
-        currentPeriod: 1,
-        intermissionActive: false,
-        intermissionElapsedSeconds: 0,
-        homeScore: 0,
-        awayScore: 0,
-        lastTimestamp: null,
-      },
-    }));
+      // 4. 🧠 STEP 4: Atomically commit the updated states to the hydrated Zustand store
+      set((state) => ({
+        ...state,
+        players: updatedStorePlayers,
+        liveMatch: {
+          activeMatchId: null,
+          isActive: false,
+          elapsedSeconds: 0,
+          currentPeriod: 1,
+          intermissionActive: false,
+          intermissionElapsedSeconds: 0,
+          homeScore: 0,
+          awayScore: 0,
+          lastTimestamp: null,
+        },
+      }));
+    } finally {
+      // Always lift the structural lock gate once execution pipelines fully clear
+      matchCompletionLockInProgress = false;
+    }
   },
 
   resetPlaygroundWithoutSaving: () => {

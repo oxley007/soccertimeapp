@@ -221,7 +221,6 @@ export default function MatchSettingsScreen() {
             <Text style={styles.premiumCardArrow}>→</Text>
           </View>
         </TouchableOpacity>
-        {/* --- 🔐 ACCOUNT SECURITY & APP STORE COMPLIANCE OPERATIONS --- */}{" "}
         {/* --- 🔐 ACCOUNT SECURITY & APP STORE COMPLIANCE OPERATIONS --- */}
         <View style={styles.sectionWrapper}>
           <Text style={styles.sectionLabelText}>Cloud Stats Storage</Text>

@@ -162,6 +162,9 @@ const styles = StyleSheet.create((theme) => ({
   container: {
     padding: 12,
     backgroundColor: theme.colors.background, // Deep Space Navy: #0b1326
+    // ✅ ADDED: Ensure the parent canvas container allows total structural breakout
+    overflow: "visible",
+    zIndex: 1,
   },
   sectionTitle: {
     color: theme.colors.textPrimary, // #FFFFFF High Contrast
@@ -175,10 +178,10 @@ const styles = StyleSheet.create((theme) => ({
     width: "100%",
     position: "relative",
     overflow: "visible",
-    zIndex: 50,
+    zIndex: 50, // Keep this high so it floats above standard navigation layers
   },
   pitchContainer: {
-    backgroundColor: "#133a27", // Outer perimeter fallback dark pitch color (#133a27)
+    backgroundColor: "#133a27",
     borderRadius: 8,
     paddingTop: 4,
     paddingBottom: 12,
@@ -188,29 +191,31 @@ const styles = StyleSheet.create((theme) => ({
     marginBottom: 16,
     height: 260,
     position: "relative",
-    overflow: "hidden",
+    overflow: "visible",
+    // ✅ CHANGED: Equalised stack weights with the bench so they share a flat layered plane
+    zIndex: 20,
   },
   pitchRadialGradientOverlay: {
     position: "absolute",
-    top: -50,
-    bottom: -50,
+    top: -50, // 🚨 THE BUG: Bleeds outside the pitch container when overflow is visible!
     left: -50,
-    right: -50,
-    backgroundColor: "#1e5338", // Inner radiant canvas hotspot center (#1e5338)
-    opacity: 0.85,
-    borderRadius: 9999, // Simulates the soft radial falloff arc natively
+    borderRadius: 9999, // 🚨 Forms the massive overlapping oval shape
     zIndex: 0,
   },
+
   benchContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    backgroundColor: theme.colors.surface, // Deep Space Surface: #131b2e
+    backgroundColor: "transparent",
     borderRadius: 8,
     padding: 10,
     minHeight: 80,
     borderWidth: 1,
-    borderColor: theme.colors.border, // #31394d
+    borderColor: theme.colors.border,
     overflow: "visible",
+    // ✅ CHANGED: Elevated to match the pitch container. Now, tokens moving between either
+    // container layer will never be covered up by the structural background shapes.
+    zIndex: 20,
   },
   pitchMarkingsAbsoluteLayer: {
     position: "absolute",
@@ -299,7 +304,8 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     height: 56,
     marginVertical: 4,
-    zIndex: 2,
+    // ✅ CHANGED: Stripped fixed zIndex here so stacking can be handled cleanly at the individual grid slot/token level
+    overflow: "visible",
   },
   rowLabelContainer: {
     width: 40,
@@ -315,6 +321,7 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1,
     flexDirection: "row",
     justifyContent: "space-between",
+    overflow: "visible", // ✅ ADDED: Prevent slot containers from clipping active tokens
   },
   gridSlot: {
     width: "13%",
@@ -325,6 +332,7 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "visible", // ✅ ADDED: Allows active dragging components to break outward
   },
   pitchTokenWrapper: {
     width: "100%",
@@ -332,9 +340,10 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
     overflow: "visible",
+    zIndex: 999, // ✅ CHANGED: Maximise stacking height so active selections float above underlying static nodes
   },
   emptySlotText: {
-    color: "rgba(255, 255, 255, 0.4)", // 🎯 FIX: Returned slot markers safely back to high-contrast white
+    color: "rgba(255, 255, 255, 0.4)",
     fontSize: 14,
     fontWeight: "400",
   },

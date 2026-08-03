@@ -1,12 +1,12 @@
-// src/app/_layout.tsx
 import * as Sentry from "@sentry/react-native";
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
-import * as SQLite from "expo-sqlite";
 import { useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { useRevenueCatListener } from "../hooks/useRevenueCatListener";
+import { DatabaseService } from "../services/databaseService"; // 👈 ADD THIS IMPORT
 import "../services/firebase";
 import { RevenueCatService } from "../services/revenueCatService";
+import { usePlayerStore } from "../store/usePlayerStore"; // 👈 IMPORT THE STORE
 
 // 🦄 INITIALISE UNISTYLES V3 RUNTIME ENGINE BEFORE COMPONENT MOUNT
 import "../theme/unistyles";
@@ -15,7 +15,6 @@ import { AnimatedSplashOverlay } from "@/components/animated-icon";
 
 const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
 
-// 🔒 DEFENSIVE INITIALIZATION GUARD: Prevents infinite string regex backtracking crash inside Hermes AOT bundles
 if (sentryDsn && sentryDsn.trim() !== "" && sentryDsn.startsWith("http")) {
   Sentry.init({
     dsn: sentryDsn,
@@ -30,45 +29,129 @@ if (sentryDsn && sentryDsn.trim() !== "" && sentryDsn.startsWith("http")) {
 
 function RootLayout() {
   const [isDbReady, setIsDbReady] = useState(false);
+  const [isRcReady, setIsRcReady] = useState(false);
+  const [storeReady, setStoreReady] = useState(false);
 
   useEffect(() => {
-    RevenueCatService.initialize();
+    // 🔍 Listen directly to Zustand's internal hydration events
+    const unsubHydrate = usePlayerStore.persist.onHydrate(() =>
+      setStoreReady(false),
+    );
+    const unsubFinish = usePlayerStore.persist.onFinishHydration(() =>
+      setStoreReady(true),
+    );
 
-    async function initializeDatabase() {
+    // ✅ FIX: Safely invoke the method with parens to resolve current state instantly
+    if (usePlayerStore.persist.hasHydrated()) {
+      setStoreReady(true);
+    }
+
+    return () => {
+      unsubHydrate();
+      unsubFinish();
+    };
+  }, []);
+
+  useEffect(() => {
+    // 🚧 ENFORCE ORDER OF OPERATIONS: Zero async overwrite races
+    if (!storeReady) return;
+
+    async function bootstrapNativeLayers() {
       try {
-        // ⚡ Asynchronously open the database connection to bypass the TestFlight Hermes SIGABRT crash
-        const db = await SQLite.openDatabaseAsync("team_stats.db");
+        // 1. Initialize RevenueCat Client Engine safely
+        await RevenueCatService.initialize();
+        setIsRcReady(true);
 
-        // 📝 Removed trailing semicolons from the schema definition to prevent Java NPEs on Android Hermes engines
-        await db.execAsync(`
-          CREATE TABLE IF NOT EXISTS player_match_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            matchId TEXT,
-            playerId TEXT,
-            totalTimeOnField INTEGER,
-            totalTimeAsSub INTEGER,
-            positionBreakdown TEXT
-          )
-        `);
-        console.log("🎒 SQLite initialized successfully");
+        // 2. 🤖 PLATFORM ARCHITECTURE FORK SEPARATION
+        await DatabaseService.executeWriteTransaction(async (db) => {
+          if (Platform.OS === "ios") {
+            // ==========================================
+            // 🍎 STRATEGY A: APPLE iOS SCHEMA CHECKER
+            // ==========================================
+            await db.execAsync(`
+              CREATE TABLE IF NOT EXISTS player_match_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                matchId TEXT,
+                playerId TEXT,
+                totalTimeOnField INTEGER,
+                totalTimeAsSub INTEGER,
+                positionBreakdown TEXT,
+                homeScore INTEGER DEFAULT 0,
+                awayScore INTEGER DEFAULT 0
+             )
+           `);
+
+            try {
+              const tableInfo: any[] = await db.getAllAsync(
+                `PRAGMA table_info(player_match_history)`,
+              );
+              const existingColumns = tableInfo.map((col: any) => col.name);
+
+              if (!existingColumns.includes("homeScore")) {
+                console.log(
+                  "[SQLite iOS Migration] Patching missing 'homeScore' column.",
+                );
+                await db.execAsync(
+                  "ALTER TABLE player_match_history ADD COLUMN homeScore INTEGER DEFAULT 0",
+                );
+              }
+
+              if (!existingColumns.includes("awayScore")) {
+                console.log(
+                  "[SQLite iOS Migration] Patching missing 'awayScore' column.",
+                );
+                await db.execAsync(
+                  "ALTER TABLE player_match_history ADD COLUMN awayScore INTEGER DEFAULT 0",
+                );
+              }
+            } catch (iosMigrationError) {
+              console.error(
+                "[SQLite iOS Migration] Column patch skipped:",
+                iosMigrationError,
+              );
+            }
+          } else {
+            // ==========================================
+            // 🤖 STRATEGY B: GOOGLE ANDROID HIGH-SPEED INITIALIZATION
+            // ==========================================
+            await db.execAsync(`
+              CREATE TABLE IF NOT EXISTS player_match_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                matchId TEXT,
+                playerId TEXT,
+                totalTimeOnField INTEGER,
+                totalTimeAsSub INTEGER,
+                positionBreakdown TEXT,
+                homeScore INTEGER DEFAULT 0,  
+                awayScore INTEGER DEFAULT 0   
+             )
+           `);
+          }
+        });
+
+        console.log(
+          `🎒 SQLite initialized successfully for ${Platform.OS.toUpperCase()}`,
+        );
         setIsDbReady(true);
       } catch (error) {
-        console.error("❌ SQLite initialization failed", error);
-        // Fail gracefully by allowing the UI to mount even if data layers fail
+        console.error("❌ Subsystem initialization failed", error);
         setIsDbReady(true);
+        setIsRcReady(true);
       }
     }
 
-    initializeDatabase();
-  }, []);
+    bootstrapNativeLayers();
+  }, [storeReady]);
 
-  useRevenueCatListener();
+  // 🎧 Only mount listener once RevenueCat engine config has executed and storage is stable
+  useRevenueCatListenerGated(storeReady && isRcReady);
 
-  // Use the existing splash overlay as a protective mount-gate while the native DB thread resolves
-  if (!isDbReady) {
+  // Remaining layout markup follows below...
+
+  // Splash screen acts as the safety gate protecting against asynchronous rehydration layout shifts
+  if (!isDbReady || !storeReady || !isRcReady) {
     return (
       <GestureHandlerRootView style={{ flex: 1 }}>
-        {/* Force DarkTheme to match Unistyles v3 dark environment */}
         <ThemeProvider value={DarkTheme}>
           <AnimatedSplashOverlay />
         </ThemeProvider>
@@ -78,7 +161,6 @@ function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      {/* Force DarkTheme to match Unistyles v3 dark environment */}
       <ThemeProvider value={DarkTheme}>
         <AnimatedSplashOverlay />
         <Stack screenOptions={{ headerShown: false }}>
@@ -89,5 +171,23 @@ function RootLayout() {
   );
 }
 
-// 👈 Wrap your root output layout to trace system performance and runtime crashes
+// Helper hook component wrapper to bypass conditional hook execution constraints cleanly
+function useRevenueCatListenerGated(shouldListen: boolean) {
+  const toggleSubscription = usePlayerStore(
+    (state) => state.toggleSubscription,
+  );
+
+  useEffect(() => {
+    if (!shouldListen) return;
+
+    const unsubscribe = RevenueCatService.listenToCustomerInfo((isPremium) => {
+      toggleSubscription(isPremium);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [shouldListen, toggleSubscription]);
+}
+
 export default Sentry.wrap(RootLayout);

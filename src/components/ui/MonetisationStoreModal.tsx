@@ -144,12 +144,21 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
               onPress={() => handleProcessPurchase(item)}
               activeOpacity={0.7}
             >
-              <Text style={styles.cardText}>🪙 {item.title}</Text>
+              {/* ✅ FIXED: Wrapped inside an explicit flex frame text block container */}
+              <View style={styles.cardTextContainer}>
+                <Text
+                  style={styles.cardText}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  🪙 {item.title}
+                </Text>
+              </View>
               <Text style={styles.priceTag}>{item.priceLabel}</Text>
             </TouchableOpacity>
           ))}
 
-          <Text style={styles.sectionTitle}>Unlimited Access</Text>
+          <Text style={styles.sectionTitle}>Unlimited Tokens</Text>
           {subOffers.map((item) => (
             <TouchableOpacity
               key={item.id}
@@ -157,7 +166,16 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
               onPress={() => handleProcessPurchase(item)}
               activeOpacity={0.7}
             >
-              <Text style={styles.cardText}>🌟 {item.title}</Text>
+              {/* ✅ FIXED: Prevents string lengths from overflowing the right horizontal edge */}
+              <View style={styles.cardTextContainer}>
+                <Text
+                  style={styles.cardText}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  🌟 {item.title}
+                </Text>
+              </View>
               <Text style={styles.priceTag}>
                 {store.isSubscribed ? "Active" : item.priceLabel}
               </Text>
@@ -182,15 +200,13 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {!isHardStop && (
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.closeText}>Close Store</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.closeText}>Close Store</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </Modal>
@@ -257,6 +273,11 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: 4, // Matches the unified 'rounded-custom' design token contract
     marginBottom: 10,
   }),
+  // ✅ ADDED: Structural wrapper containing text node constraints safely
+  cardTextContainer: {
+    flex: 1,
+    paddingRight: 16, // Protective buffer spacing keeps text away from the price element
+  },
   cardText: {
     fontWeight: "600",
     color: theme.colors.textPrimary, // #FFFFFF High Contrast
@@ -264,6 +285,8 @@ const styles = StyleSheet.create((theme) => ({
   priceTag: {
     fontWeight: "bold",
     color: theme.colors.primaryActionBlue, // Synchronized Volt Accent: #d7ff00
+    // ✅ ADDED: Keep price string completely solid without wrapping down
+    flexShrink: 0,
   },
   restoreBtn: {
     marginTop: 16,

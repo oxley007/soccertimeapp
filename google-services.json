@@ -14,11 +14,19 @@
       },
       "oauth_client": [
         {
-          "client_id": "164057827422-3tsgc4ionf2p14rleopd9dd8n6tfp9ut.apps.googleusercontent.com",
+          "client_id": "164057827422-0qh4678qa036vngjkf8hp46fo0d4osqg.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.soccertimeapp",
             "certificate_hash": "3cb296851cfb88c610ccd5021c8b61e3478f5ad4"
+          }
+        },
+        {
+          "client_id": "164057827422-3tsgc4ionf2p14rleopd9dd8n6tfp9ut.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.soccertimeapp",
+            "certificate_hash": "8c302c4b926dde9045bc6a2e00eb87f64ec037dd"
           }
         },
         {

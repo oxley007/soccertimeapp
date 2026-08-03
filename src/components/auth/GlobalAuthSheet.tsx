@@ -7,7 +7,6 @@ import { useState } from "react";
 import {
   Alert,
   Modal,
-  Platform,
   Text,
   TextInput,
   TouchableOpacity,
@@ -94,7 +93,11 @@ export function GlobalAuthSheet({
           </Text>
           <Text style={styles.authPromptMessageText}>{promptMessage}</Text>
 
-          {Platform.OS === "ios" ? (
+          {/* ========================================================================= */}
+          {/* NATIVE OAUTH LOGIN BUTTONS COMMENTED OUT FOR COMPLIANT EMAIL-ONLY FLOW    */}
+          {/* ========================================================================= */}
+          {/* 
+          Platform.OS === "ios" ? (
             <TouchableOpacity
               style={styles.appleBtn}
               onPress={handleNativeOAuthSubmit}
@@ -110,13 +113,18 @@ export function GlobalAuthSheet({
             >
               <Text style={styles.googleBtnText}>🤖 Sign In with Google</Text>
             </TouchableOpacity>
-          )}
+          )
+          */}
+          {/* ========================================================================= */}
 
+          {/* Comment out the divider line text since it is no longer separating anything */}
+          {/* 
           <View style={styles.dividerContainer}>
             <View style={styles.dividerLine} />
             <Text style={styles.dividerText}>or use credentials</Text>
             <View style={styles.dividerLine} />
-          </View>
+          </View> 
+          */}
 
           <View style={styles.formContainer}>
             <TextInput

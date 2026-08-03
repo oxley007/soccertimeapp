@@ -10,7 +10,7 @@ interface NextSubBannerProps {
   onTriggerHardStop: () => void;
 }
 
-export const NextSubBanner: React.FC<NextSubBannerProps> = ({
+export const NextSubTabBar: React.FC<NextSubBannerProps> = ({
   onTriggerHardStop,
 }) => {
   const currentTeamId = usePlayerStore((state) => state.currentTeamId);
@@ -208,7 +208,7 @@ export const NextSubBanner: React.FC<NextSubBannerProps> = ({
 
           {recommendations.length === 0 ? (
             <Text style={styles.emptyText}>
-              Roster balances match engine metrics cleanly.
+              Playtime is equally balanced for each player
             </Text>
           ) : (
             recommendations.map((rec, index) => (

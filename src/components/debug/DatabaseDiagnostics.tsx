@@ -1,5 +1,6 @@
 import * as SQLite from "expo-sqlite";
 import { Alert, Button, StyleSheet, Text, View } from "react-native";
+import { DatabaseService } from "../../services/databaseService";
 
 // ❌ REMOVED CRASHING SYNCHRONOUS GLOBAL CONNECTION OUT OF THE ROOT:
 // const db = SQLite.openDatabaseSync("team_stats.db");
@@ -7,11 +8,8 @@ import { Alert, Button, StyleSheet, Text, View } from "react-native";
 export function DatabaseDiagnostics() {
   const checkStoredMatches = async () => {
     try {
-      // ⚡ Asynchronously open the connection on-demand
-      const db = await SQLite.openDatabaseAsync("team_stats.db");
-
-      // 🕵️‍♂️ Query absolutely everything currently inside the local SQLite table asynchronously
-      const rows = await db.getAllAsync(
+      // ✅ CHANGED: Use the safe query wrapper to entirely bypass Android read-locks
+      const rows = await DatabaseService.safeQueryAll(
         "SELECT id, matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history",
       );
 

@@ -45,3 +45,4 @@ example
 # Environment Variables
 .env
 .env.local
+android/local.properties

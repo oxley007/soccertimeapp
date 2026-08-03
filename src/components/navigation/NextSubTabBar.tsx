@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 // 🦄 Unistyles v3: Direct component stylesheet binding parity without hook performance hits
 import { StyleSheet } from "react-native-unistyles";
 import { analyticsService } from "../../services/analytics";
@@ -16,6 +17,10 @@ export default function NextSubTabBar({
 }: NextSubTabBarProps) {
   // 🌟 FIX: Instantiate the type-safe Unistyles stylesheet here inside the component mount loop
   const styles = getStyles();
+  const insets = useSafeAreaInsets();
+
+  const androidSystemMenuOffset =
+    Platform.OS === "android" && insets.bottom > 0 ? insets.bottom : 0;
 
   const router = useRouter();
   const segments = useSegments();
@@ -111,7 +116,19 @@ export default function NextSubTabBar({
   };
 
   return (
-    <View style={styles.navBar(isInsideLiveRoute)}>
+    <View
+      style={[
+        styles.navBar(isInsideLiveRoute),
+        {
+          // ✅ Android elevates cleanly on top of the menu; iOS falls back safely to its standard stylesheet rule
+          bottom: androidSystemMenuOffset,
+
+          // Maintain a comfortable inner breathing room buffer layout based on device types
+          paddingBottom:
+            Platform.OS === "android" && insets.bottom > 0 ? 4 : 12,
+        },
+      ]}
+    >
       <View style={styles.tabsRow}>
         {/* 1️⃣ LEFT ACTION TAB: ROSTER */}
         <Pressable

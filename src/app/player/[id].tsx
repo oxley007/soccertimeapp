@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import * as SQLite from "expo-sqlite";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -13,6 +12,7 @@ import {
 // 🦄 Unistyles v3: Pure 1:1 Replacement of React Native's StyleSheet without hook overhead
 import { StyleSheet } from "react-native-unistyles";
 import { PositionChip } from "../../components/ui/PositionChip";
+import { DatabaseService } from "../../services/databaseService"; // Welded into our central singleton engine
 import { usePlayerStore } from "../../store/usePlayerStore";
 import {
   FootballPosition,
@@ -55,12 +55,25 @@ export default function PlayerProfileScreen() {
       });
       setSelectedPositions(combined);
 
-      const targetPlayerId = player.id;
+      // ✅ FIX: Explicitly cast to string primitive and enforce sanitation bounds checking
+      const targetPlayerId = String(player.id || "").trim();
 
       async function fetchPlayerHistory() {
+        // ✅ DEFENSIVE GUARD: Abort execution safely if ID parameters are empty or unassigned
+        if (
+          !targetPlayerId ||
+          targetPlayerId.length === 0 ||
+          targetPlayerId === "undefined"
+        ) {
+          console.warn(
+            "[PlayerProfile] Aborted query execution: Target Player ID is blank or invalid.",
+          );
+          return;
+        }
+
         try {
-          const db = await SQLite.openDatabaseAsync("team_stats.db");
-          const rows = await db.getAllAsync<any>(
+          // ✅ FIX: Rerouted from raw direct call to our concurrency-safe retry manager singleton
+          const rows = await DatabaseService.safeQueryAll<any>(
             "SELECT id, matchId, totalTimeOnField, totalTimeAsSub, positionBreakdown FROM player_match_history WHERE playerId = ? ORDER BY id DESC",
             [targetPlayerId],
           );

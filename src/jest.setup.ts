@@ -278,3 +278,13 @@ jest.mock("react-native-unistyles", () => {
     },
   };
 });
+
+// Add this directly inside your jest.setup.ts to silence vector icon layout alerts
+jest.mock("@expo/vector-icons", () => {
+  const { View } = require("react-native");
+  return {
+    Ionicons: View,
+    FontAwesome: View,
+    MaterialIcons: View,
+  };
+});

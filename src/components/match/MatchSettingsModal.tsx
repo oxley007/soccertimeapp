@@ -20,23 +20,52 @@ export function MatchSettingsModal({
   onUpdateSubGroupSizeOverride,
   onClose,
 }: MatchSettingsModalProps) {
-  const [localDuration, setLocalDuration] = useState("");
-  const [localFieldPositions, setLocalFieldPositions] = useState("");
+  // ✅ FIX: Use local text strings so the user's cursor can backspace and type freely
+  const [durationInput, setDurationInput] = useState("");
+  const [positionsInput, setPositionsInput] = useState("");
 
+  // Keep the local buffers in sync when the global config initialises or updates externally
   useEffect(() => {
-    setLocalDuration(matchConfig.matchDuration.toString());
-    setLocalFieldPositions(matchConfig.totalFieldPositions.toString());
-  }, [matchConfig]);
+    setDurationInput(matchConfig.matchDuration.toString());
+    setPositionsInput(matchConfig.totalFieldPositions.toString());
+  }, [matchConfig.matchDuration, matchConfig.totalFieldPositions]);
 
-  const handleSave = () => {
-    const duration = parseInt(localDuration) || 40;
-    const positions = parseInt(localFieldPositions) || 7;
-    onApplySettings(duration, positions);
+  // ✅ AUTO-SAVE ON TEXT CHANGE: Saves instantly as they type without locking the field
+  const handleDurationChange = (text: string) => {
+    const sanitizedText = text.replace(/[^0-9]/g, "");
+    setDurationInput(sanitizedText); // Update local buffer so it registers the backspace/deletion visually
+
+    const durationValue = parseInt(sanitizedText, 10);
+    // Only fire state action if we have a valid non-zero number to calculate with
+    if (!isNaN(durationValue) && durationValue > 0) {
+      onApplySettings(durationValue, matchConfig.totalFieldPositions);
+    }
+  };
+
+  const handlePositionsChange = (text: string) => {
+    const sanitizedText = text.replace(/[^0-9]/g, "");
+    setPositionsInput(sanitizedText);
+
+    const positionsValue = parseInt(sanitizedText, 10);
+    if (!isNaN(positionsValue) && positionsValue > 0) {
+      onApplySettings(matchConfig.matchDuration, positionsValue);
+    }
+  };
+
+  // ✅ SAFELY FLUSH STALE BLANKS WHEN THEY TAP AWAY OR HIT DONE
+  const handleBlurOrDismiss = () => {
+    const finalDuration = parseInt(durationInput, 10) || 40;
+    const finalPositions = parseInt(positionsInput, 10) || 7;
+
+    setDurationInput(finalDuration.toString());
+    setPositionsInput(finalPositions.toString());
+    onApplySettings(finalDuration, finalPositions);
+    onClose();
   };
 
   const getPreviewInterval = (forcedSize: number | null) => {
     const currentPlayersCount = currentTeamPlayers.length;
-    const { totalFieldPositions, includeGoalie } = matchConfig;
+    const { totalFieldPositions, includeGoalie, matchDuration } = matchConfig;
 
     const activeFieldSpots = includeGoalie
       ? totalFieldPositions
@@ -45,7 +74,7 @@ export function MatchSettingsModal({
       ? currentPlayersCount
       : Math.max(1, currentPlayersCount - 1);
 
-    if (activeSquadPool <= activeFieldSpots) return matchConfig.matchDuration;
+    if (activeSquadPool <= activeFieldSpots) return matchDuration;
 
     let finalSize = forcedSize;
     if (finalSize === null) {
@@ -53,7 +82,7 @@ export function MatchSettingsModal({
       finalSize = benchSize <= 1 ? 1 : benchSize >= 6 ? 3 : 2;
     }
 
-    return (matchConfig.matchDuration / activeSquadPool) * finalSize;
+    return (matchDuration / activeSquadPool) * finalSize;
   };
 
   return (
@@ -64,20 +93,24 @@ export function MatchSettingsModal({
           <Text style={styles.formSubLabel}>Total Game Time (mins)</Text>
           <TextInput
             style={styles.input}
-            value={localDuration}
-            onChangeText={setLocalDuration}
+            value={durationInput}
+            onChangeText={handleDurationChange}
+            onBlur={handleBlurOrDismiss} // Defensively restores defaults if left completely empty
             keyboardType="number-pad"
             placeholderTextColor="#64748B"
+            selectTextOnFocus={true}
           />
         </View>
         <View style={styles.inputFlexColumn}>
           <Text style={styles.formSubLabel}>Format (e.g., 5, 7, 9, 11)</Text>
           <TextInput
             style={styles.input}
-            value={localFieldPositions}
-            onChangeText={setLocalFieldPositions}
+            value={positionsInput}
+            onChangeText={handlePositionsChange}
+            onBlur={handleBlurOrDismiss}
             keyboardType="number-pad"
             placeholderTextColor="#64748B"
+            selectTextOnFocus={true}
           />
         </View>
       </View>
@@ -123,20 +156,19 @@ export function MatchSettingsModal({
       </View>
 
       <View style={styles.actionRow}>
-        <TouchableOpacity onPress={onClose} activeOpacity={0.7}>
-          <Text style={styles.cancelText}>Cancel</Text>
-        </TouchableOpacity>
         <TouchableOpacity
-          style={styles.applyBtn}
-          onPress={handleSave}
+          style={styles.closeFooterBtn}
+          onPress={handleBlurOrDismiss}
           activeOpacity={0.7}
         >
-          <Text style={styles.submitBtnText}>Save Match Details</Text>
+          <Text style={styles.closeBtnText}>Done</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
+
+// ... rest of your stylesheet code below remains perfectly identical and untouched
 
 const styles = StyleSheet.create((theme) => ({
   settingsDropdown: {
@@ -197,28 +229,21 @@ const styles = StyleSheet.create((theme) => ({
   },
   actionRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     alignItems: "center",
     marginTop: 14,
   },
-  cancelText: {
-    color: theme.colors.danger, // Destructive Alert Red: #ef4444
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  applyBtn: {
-    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Action Green: #39FF14
-    paddingVertical: 10,
+  closeFooterBtn: {
+    backgroundColor: theme.colors.border, // Subtle structural context button boundary
+    paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
   },
-  submitBtnText: {
-    color: "#0b1326", // Strict Deep Space Dark Navy overlay text override
-    fontSize: 14,
-    fontWeight: "700",
+  closeBtnText: {
+    color: theme.colors.textPrimary,
+    fontSize: 13,
+    fontWeight: "600",
   },
 }));
