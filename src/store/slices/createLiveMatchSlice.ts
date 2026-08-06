@@ -75,33 +75,28 @@ export const createLiveMatchSlice: StateCreator<
       const assignedId =
         currentId ||
         `match-uid-${Math.random().toString(36).substring(2, 9)}-${Date.now()}`;
-
       const nowEpoch = Date.now();
       const currentElapsedMs = state.liveMatch.elapsedSeconds * 1000;
-
       return {
         liveMatch: {
           ...state.liveMatch,
           activeMatchId: assignedId,
           isActive: true,
           intermissionActive: false,
-          // 🚀 FIX: Calibrate the anchor by subtracting elapsed time.
-          // For Period 2, this sets the anchor exactly 20 minutes in the past,
-          // allowing the absolute drift calculation to resume seamlessly from 20:00!
           lastTimestamp: nowEpoch - currentElapsedMs,
         },
       };
     });
+    // 🚀 Sync notification timelines directly when starting or resuming play
+    get().syncNotificationPipeline();
   },
 
   pauseLiveMatchClock: () => {
     set((state: any) => ({
-      liveMatch: {
-        ...state.liveMatch,
-        isActive: false,
-        lastTimestamp: null, // Clear only on intent-based user pause
-      },
+      liveMatch: { ...state.liveMatch, isActive: false, lastTimestamp: null },
     }));
+    // 🚀 Immediately clear down scheduled background notifications on pause
+    get().syncNotificationPipeline();
   },
 
   tickLiveMatchClock: (secondsDelta) => {
@@ -168,6 +163,7 @@ export const createLiveMatchSlice: StateCreator<
     }
 
     // 4. Handle Half-Time Transition Boundary
+    // Inside the boundary condition checking for the Halftime Transition:
     if (
       liveMatchSnapshot.currentPeriod === 1 &&
       nextElapsedSeconds >= halfTimeSeconds
@@ -183,6 +179,8 @@ export const createLiveMatchSlice: StateCreator<
           lastTimestamp: null,
         },
       }));
+      // 🚀 Sync the pipeline to drop the active notification queue during halftime
+      get().syncNotificationPipeline();
       return { requestVibration: true };
     }
 
@@ -310,6 +308,7 @@ export const createLiveMatchSlice: StateCreator<
         totalFieldPositions: 7,
         includeGoalie: false,
         subGroupSizeOverride: null,
+        remindersEnabled: true,
       },
       liveMatch: {
         activeMatchId: null,

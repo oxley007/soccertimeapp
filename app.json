@@ -10,7 +10,6 @@
     "ios": {
       "icon": "./assets/icon.png",
       "bundleIdentifier": "com.4dot6.soccertimeapp",
-      "buildNumber": "89",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -41,9 +40,7 @@
           "backgroundColor": "#0F172A",
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "ios": {
-            "resizeMode": "cover"
-          },
+          "ios": { "resizeMode": "cover" },
           "android": {
             "image": "./assets/splash-icon.png",
             "resizeMode": "contain",
@@ -51,6 +48,7 @@
           }
         }
       ],
+      "expo-notifications",
       [
         "expo-build-properties",
         {

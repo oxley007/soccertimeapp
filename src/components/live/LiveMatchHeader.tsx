@@ -1,6 +1,8 @@
+// src/components/live/LiveMatchHeader.tsx
 import { Ionicons } from "@expo/vector-icons";
+import * as Notifications from "expo-notifications";
 import { memo, useCallback, useMemo } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 // 🦄 Unistyles v3: Drop hooks. Switch directly to Unistyles-backed StyleSheet
 import { StyleSheet } from "react-native-unistyles";
 import { usePlayerStore } from "../../store/usePlayerStore";
@@ -17,7 +19,6 @@ const SubWindowChip = memo(
   ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
     const isBreakBadge = windowStr === "Sub at HT Break";
     let isCurrentWindow = false;
-
     if (isBreakBadge) {
       isCurrentWindow = intermissionActive;
     } else {
@@ -27,7 +28,6 @@ const SubWindowChip = memo(
       isCurrentWindow =
         currentGameMins >= startLimit && currentGameMins <= endLimit;
     }
-
     return (
       <View style={styles.windowChip(isCurrentWindow)}>
         <Text style={styles.windowChipText(isCurrentWindow)}>{windowStr}</Text>
@@ -54,6 +54,15 @@ export function LiveMatchHeader({
   onTogglePlayPause,
 }: LiveMatchHeaderProps) {
   const updateMatchScore = usePlayerStore((state) => state.updateMatchScore);
+  const setRemindersEnabled = usePlayerStore(
+    (state) => state.setRemindersEnabled,
+  );
+  const hasDeclinedPermissionsOnce = usePlayerStore(
+    (state) => state.hasDeclinedPermissionsOnce,
+  );
+  const setHasDeclinedPermissionsOnce = usePlayerStore(
+    (state) => state.setHasDeclinedPermissionsOnce,
+  );
 
   const homeScore = liveMatch.homeScore ?? 0;
   const awayScore = liveMatch.awayScore ?? 0;
@@ -85,39 +94,31 @@ export function LiveMatchHeader({
     if (!rotationInterval || rotationInterval <= 0) {
       return [`0m - ${matchConfig.matchDuration}m`];
     }
-
     const windows: string[] = [];
     const totalMinutes = matchConfig.matchDuration;
     const halfTimeMinutes = totalMinutes / 2;
     const windowSize = Math.max(1, Math.round(totalMinutes * 0.05));
     const thresholdMinutes = totalMinutes * 0.05;
-
     let currentMarker = rotationInterval;
-
     while (currentMarker < totalMinutes) {
       const windowStart = Math.max(0, Math.round(currentMarker));
       const windowEnd = Math.min(
         totalMinutes,
         Math.round(currentMarker + windowSize),
       );
-
       const touchesHalftimeBreak =
         windowStart >= halfTimeMinutes - thresholdMinutes &&
         windowStart <= halfTimeMinutes + thresholdMinutes;
-
       const touchesFulltimeBreak =
         windowStart >= totalMinutes - thresholdMinutes &&
         windowStart <= totalMinutes;
-
       if (touchesHalftimeBreak) {
         windows.push(`Sub at HT Break`);
       } else if (!touchesFulltimeBreak) {
         windows.push(`${windowStart}m - ${windowEnd}m`);
       }
-
       currentMarker += rotationInterval;
     }
-
     const uniqueWindows = windows.filter(
       (item, index) => windows.indexOf(item) === index,
     );
@@ -131,6 +132,82 @@ export function LiveMatchHeader({
     : liveMatch.currentPeriod === 1
       ? "1ST HALF"
       : "2ND HALF";
+
+  // 🚀 Intercept trigger evaluating notification permission state before clock starts
+  const handleClockPressWithVerification = async () => {
+    // If the clock is currently active and the user wants to PAUSE, execute instantly
+    if (liveMatch.isActive) {
+      onTogglePlayPause();
+      return;
+    }
+
+    // Short circuit early if reminders are completely turned off in local match config
+    if (matchConfig.remindersEnabled === false) {
+      onTogglePlayPause();
+      return;
+    }
+
+    try {
+      const permission = await Notifications.getPermissionsAsync();
+
+      if (permission.status === "granted") {
+        onTogglePlayPause();
+        return;
+      }
+
+      // 🛑 SCENARIO B: User has previously blocked or declined permission across prior matches
+      if (
+        hasDeclinedPermissionsOnce ||
+        permission.status === "denied" ||
+        !permission.canAskAgain
+      ) {
+        Alert.alert(
+          "Substitution Alerts Disabled",
+          "To receive notification reminders when substitutions are due and your phone is locked, please enable permissions for NextSub in your phone's System Settings at Settings > Notifications > NextSub.",
+          [
+            {
+              text: "Continue Game Without Alerts",
+              onPress: () => onTogglePlayPause(),
+            },
+          ],
+        );
+        return;
+      }
+
+      // 📢 SCENARIO A: First-time prompt explanation block before executing system dialog
+      Alert.alert(
+        "Enable Substitution Reminders",
+        "Enable notifications so we can remind you when it's time to make substitutions, even if your phone is locked.",
+        [
+          {
+            text: "Not Now",
+            style: "cancel",
+            onPress: () => {
+              setHasDeclinedPermissionsOnce(true);
+              setRemindersEnabled(false);
+              onTogglePlayPause();
+            },
+          },
+          {
+            text: "Allow",
+            onPress: async () => {
+              const request = await Notifications.requestPermissionsAsync();
+              if (request.status === "granted") {
+                setRemindersEnabled(true);
+              } else {
+                setHasDeclinedPermissionsOnce(true);
+                setRemindersEnabled(false);
+              }
+              onTogglePlayPause();
+            },
+          },
+        ],
+      );
+    } catch (e) {
+      // Safe fallback run execution for native thread errors
+      onTogglePlayPause();
+    }
+  };
 
   return (
     <View style={styles.headerSection}>
@@ -156,9 +233,7 @@ export function LiveMatchHeader({
               <Text style={styles.teamCode}>{homeInitials}</Text>
             </View>
           </View>
-
           <Text style={styles.vsLabel}>v</Text>
-
           <View style={styles.teamScoreColumn}>
             <View style={styles.stepperRow}>
               <TouchableOpacity
@@ -184,19 +259,17 @@ export function LiveMatchHeader({
         {/* Central Master Clock Widget */}
         <TouchableOpacity
           style={styles.clockContainer}
-          onPress={onTogglePlayPause}
+          onPress={handleClockPressWithVerification}
           activeOpacity={0.75}
         >
           <View style={styles.clockTimeWrapper}>
             <Text style={styles.clockTimer}>
               {formatSecondsToMinutes(liveMatch.elapsedSeconds)}
             </Text>
-
             <View style={styles.periodBadge(liveMatch.isActive)}>
               <Text style={styles.periodText}>{periodLabel}</Text>
             </View>
           </View>
-
           <View style={styles.prominentPlayButton(liveMatch.isActive)}>
             <View style={styles.playButtonContentRow}>
               <Ionicons

@@ -8,6 +8,7 @@ import { PlayerStoreState } from "../types/player";
 import { createLiveMatchSlice } from "./slices/createLiveMatchSlice";
 import { createMatchConfigSlice } from "./slices/createMatchConfigSlice";
 import { createMonetisationSlice } from "./slices/createMonetisationSlice";
+import { createNotificationSlice } from "./slices/createNotificationSlice";
 import { createRosterSlice } from "./slices/createRosterSlice";
 
 export const usePlayerStore = create<PlayerStoreState>()(
@@ -17,6 +18,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       ...createRosterSlice(set, get, store),
       ...createMatchConfigSlice(set, get, store),
       ...createLiveMatchSlice(set, get, store),
+      ...createNotificationSlice(set, get, store),
     }),
     {
       name: "tactical-roster-storage",
@@ -28,10 +30,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
         matchConfig: state.matchConfig,
         tokens: state.tokens,
         isSubscribed: state.isSubscribed,
-        // 👉 Whitelist the match clock parameters and scores for persistence
         liveMatch: state.liveMatch,
+        // 🚀 FIX: Whitelist the explicit user denial choice so consecutive games catch it permanently!
+        hasDeclinedPermissionsOnce: state.hasDeclinedPermissionsOnce,
+        permissionPrePromptDismissed: state.permissionPrePromptDismissed,
       }),
-      // 👉 Force the game clock to pause safely upon a cold restart
+      // Force the game clock to pause safely upon a cold restart
       onRehydrateStorage: () => (state) => {
         if (state && state.liveMatch) {
           state.liveMatch.isActive = false;

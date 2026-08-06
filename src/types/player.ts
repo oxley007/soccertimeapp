@@ -61,6 +61,7 @@ export interface MatchConfig {
   totalFieldPositions: number;
   includeGoalie: boolean;
   subGroupSizeOverride: number | null;
+  remindersEnabled: boolean;
 }
 
 export interface LiveMatchState {
@@ -149,4 +150,12 @@ export interface PlayerStoreState {
   completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
   resetPlaygroundWithoutSaving: () => void;
   updateMatchScore: (homeDelta: number, awayDelta: number) => void;
+
+  scheduledTriggers: string[];
+  permissionPrePromptDismissed: boolean;
+  setRemindersEnabled: (enabled: boolean) => void;
+  setPermissionPrePromptDismissed: (dismissed: boolean) => void;
+  syncNotificationPipeline: () => Promise<void>;
+  hasDeclinedPermissionsOnce: boolean;
+  setHasDeclinedPermissionsOnce: (declined: boolean) => void;
 }

@@ -22,6 +22,7 @@ export const createMatchConfigSlice: StateCreator<
     totalFieldPositions: 7,
     includeGoalie: false,
     subGroupSizeOverride: null,
+    remindersEnabled: true,
   },
 
   updateMatchConfig: (config) => {

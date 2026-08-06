@@ -1,11 +1,16 @@
+// src/components/live/MatchSettingsAccordion.tsx
+import * as Notifications from "expo-notifications";
 import React from "react";
 import {
+  Platform,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { usePlayerStore } from "../../store/usePlayerStore";
 import { MatchConfig } from "../../types/player";
 import { PositionChip } from "../ui/PositionChip";
 
@@ -32,6 +37,42 @@ export const MatchSettingsAccordion: React.FC<MatchSettingsAccordionProps> = ({
   setSettingsVisible,
   handleSaveSettings,
 }) => {
+  // Extract notification orchestrators from the global Zustand store slice
+  const setRemindersEnabled = usePlayerStore(
+    (state) => state.setRemindersEnabled,
+  );
+  const isRemindersEnabled = matchConfig.remindersEnabled ?? true;
+
+  const handleToggleChange = async (value: boolean) => {
+    if (value) {
+      // 🛡️ Pre-flight permissions request loop
+      try {
+        const settings = await Notifications.getPermissionsAsync();
+        if (settings.status !== "granted" && settings.canAskAgain) {
+          const request = await Notifications.requestPermissionsAsync();
+          if (request.status !== "granted") {
+            setRemindersEnabled(false);
+            return;
+          }
+        } else if (settings.status !== "granted") {
+          // Fallback if user previously blocked permission explicitly
+          setRemindersEnabled(false);
+          return;
+        }
+      } catch (error) {
+        console.warn(
+          "[MatchSettingsAccordion] Notification permission pre-flight failed:",
+          error,
+        );
+        setRemindersEnabled(false);
+        return;
+      }
+    }
+
+    // Commit state transition safely to Zustand store
+    setRemindersEnabled(value);
+  };
+
   return (
     <View style={styles.settingsDropdown}>
       <Text style={styles.formLabel}>Configure Match Parameters:</Text>
@@ -56,13 +97,35 @@ export const MatchSettingsAccordion: React.FC<MatchSettingsAccordionProps> = ({
         </View>
       </View>
 
-      <Text style={[styles.formLabel, { marginTop: 10 }]}>
+      {/* 🚀 NEW: Substitution Reminders Notification Toggle Section */}
+      <View style={styles.toggleRow}>
+        <View style={styles.toggleTextContainer}>
+          <Text style={styles.toggleLabel}>Substitution Reminders</Text>
+          <Text style={styles.toggleSubLabel}>
+            Receive background alerts when rotation blocks are due.
+          </Text>
+        </View>
+        <Switch
+          value={isRemindersEnabled}
+          onValueChange={handleToggleChange}
+          trackColor={{ false: "#334155", true: "#0284C7" }}
+          thumbColor={
+            Platform.OS === "ios"
+              ? undefined
+              : isRemindersEnabled
+                ? "#F8FAFC"
+                : "#64748B"
+          }
+          ios_backgroundColor="#334155"
+        />
+      </View>
+
+      <Text style={[styles.formLabel, { marginTop: 14 }]}>
         Sub Block Rotation Strategy:
       </Text>
       <Text style={styles.formSubLabel}>
         How many players do you want to sub off at the same time?
       </Text>
-
       <View style={styles.positionSelectorRow}>
         <PositionChip
           label="Auto"
@@ -129,7 +192,12 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     marginTop: 1,
   },
-  inputRow: { flexDirection: "row", gap: 8, marginBottom: 10, marginTop: 8 },
+  inputRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 10,
+    marginTop: 8,
+  },
   input: {
     backgroundColor: "#1E293B",
     color: "#F8FAFC",
@@ -138,6 +206,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     borderWidth: 1,
     borderColor: "#334155",
+  },
+  toggleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#1E293B",
+    padding: 10,
+    borderRadius: 6,
+    marginTop: 4,
+    borderWidth: 1,
+    borderColor: "#334155",
+  },
+  toggleTextContainer: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  toggleLabel: {
+    color: "#F8FAFC",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  toggleSubLabel: {
+    color: "#64748B",
+    fontSize: 10,
+    marginTop: 2,
   },
   positionSelectorRow: {
     flexDirection: "row",
@@ -153,7 +246,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 14,
   },
-  cancelText: { color: "#EF4444", fontSize: 12, fontWeight: "600" },
+  cancelText: {
+    color: "#EF4444",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   applyBtn: {
     backgroundColor: "#0284C7",
     paddingVertical: 8,
@@ -161,5 +258,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     alignItems: "center",
   },
-  submitBtnText: { color: "#F8FAFC", fontSize: 13, fontWeight: "700" },
+  submitBtnText: {
+    color: "#F8FAFC",
+    fontSize: 13,
+    fontWeight: "700",
+  },
 });
