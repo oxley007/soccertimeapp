@@ -94,8 +94,8 @@ export const createNotificationSlice: StateCreator<
         try {
           const id = await Notifications.scheduleNotificationAsync({
             content: {
-              title: "Tactical Rotation Due!",
-              body: `Match Time: ${Math.floor(trigger.matchTimeSeconds / 60)}:00 - Open NextSub to update player rest metrics.`,
+              title: "Player Substitutions Due!",
+              body: `Match Time: ${Math.floor(trigger.matchTimeSeconds / 60)}:00 - Open NextSub to make player substitutions.`,
               sound: true,
             },
             trigger: {

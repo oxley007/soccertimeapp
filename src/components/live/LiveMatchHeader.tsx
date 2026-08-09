@@ -1,8 +1,25 @@
-// src/components/live/LiveMatchHeader.tsx
 import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
-import { memo, useCallback, useMemo } from "react";
-import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  Alert,
+  AppState,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  Vibration,
+  View,
+} from "react-native";
+// 🌟 High-Performance UI-Thread Animation Layer
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 // 🦄 Unistyles v3: Drop hooks. Switch directly to Unistyles-backed StyleSheet
 import { StyleSheet } from "react-native-unistyles";
 import { usePlayerStore } from "../../store/usePlayerStore";
@@ -19,6 +36,7 @@ const SubWindowChip = memo(
   ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
     const isBreakBadge = windowStr === "Sub at HT Break";
     let isCurrentWindow = false;
+
     if (isBreakBadge) {
       isCurrentWindow = intermissionActive;
     } else {
@@ -28,10 +46,86 @@ const SubWindowChip = memo(
       isCurrentWindow =
         currentGameMins >= startLimit && currentGameMins <= endLimit;
     }
+
+    // 🏎️ Shared value to manage the scaling pulse cleanly on the UI thread
+    const pulseScale = useSharedValue(1);
+    const pulseOpacity = useSharedValue(1);
+
+    // 🛑 State-Locked Debounce Control via refs to insulate pure state loop execution
+    const lastVibratedWindow = useRef<string | null>(null);
+
+    useEffect(() => {
+      if (isCurrentWindow) {
+        // 🚀 Loop execution: Soft scale (1.0x to 1.15x) and fade opacity concurrently via JSI
+        pulseScale.value = withRepeat(
+          withSequence(
+            withTiming(1.12, { duration: 600 }),
+            withTiming(1.0, { duration: 600 }),
+          ),
+          -1,
+          true,
+        );
+        pulseOpacity.value = withRepeat(
+          withSequence(
+            withTiming(0.6, { duration: 600 }),
+            withTiming(1.0, { duration: 600 }),
+          ),
+          -1,
+          true,
+        );
+
+        // 📳 Tactical Multi-Pulse Native Haptic Trigger Block
+        // Only trigger if this specific active window hasn't already fired haptics
+        if (lastVibratedWindow.current !== windowStr) {
+          lastVibratedWindow.current = windowStr;
+
+          // Target Condition: Device is backgrounded/locked OR application is not actively watched
+          if (AppState.currentState !== "active") {
+            if (Platform.OS === "ios") {
+              // iOS Workaround: Fire 3 distinct calls separated by timeouts
+              Vibration.vibrate(); // First buzz
+              setTimeout(() => Vibration.vibrate(), 250); // Second buzz (100ms buzz + 150ms rest)
+              setTimeout(() => Vibration.vibrate(), 500); // Third buzz (cumulative delay)
+            } else {
+              // Android: Native pattern array engine
+              const THREE_BUZZES_PATTERN = [100, 150, 100, 150, 100];
+              Vibration.vibrate(THREE_BUZZES_PATTERN);
+            }
+          }
+        }
+      } else {
+        // Explicitly clear animations when out of window bounds to save compute threads
+        cancelAnimation(pulseScale);
+        cancelAnimation(pulseOpacity);
+        pulseScale.value = 1;
+        pulseOpacity.value = 1;
+
+        // Reset reference block if window passes so it can re-trigger if needed
+        if (lastVibratedWindow.current === windowStr) {
+          lastVibratedWindow.current = null;
+        }
+      }
+
+      return () => {
+        cancelAnimation(pulseScale);
+        cancelAnimation(pulseOpacity);
+      };
+    }, [isCurrentWindow, windowStr]);
+
+    // Fast JSI path mapping for styles without forcing React re-render passes
+    const animatedPulseStyle = useAnimatedStyle(() => {
+      return {
+        transform: [{ scale: pulseScale.value }],
+        opacity: pulseOpacity.value,
+      };
+    });
+
     return (
-      <View style={styles.windowChip(isCurrentWindow)}>
+      <Animated.View
+        style={[styles.windowChip(isCurrentWindow), animatedPulseStyle]}
+      >
         <Text style={styles.windowChipText(isCurrentWindow)}>{windowStr}</Text>
-      </View>
+      </Animated.View>
     );
   },
 );
@@ -99,6 +193,7 @@ export function LiveMatchHeader({
     const halfTimeMinutes = totalMinutes / 2;
     const windowSize = Math.max(1, Math.round(totalMinutes * 0.05));
     const thresholdMinutes = totalMinutes * 0.05;
+
     let currentMarker = rotationInterval;
     while (currentMarker < totalMinutes) {
       const windowStart = Math.max(0, Math.round(currentMarker));
@@ -106,12 +201,14 @@ export function LiveMatchHeader({
         totalMinutes,
         Math.round(currentMarker + windowSize),
       );
+
       const touchesHalftimeBreak =
         windowStart >= halfTimeMinutes - thresholdMinutes &&
         windowStart <= halfTimeMinutes + thresholdMinutes;
       const touchesFulltimeBreak =
         windowStart >= totalMinutes - thresholdMinutes &&
         windowStart <= totalMinutes;
+
       if (touchesHalftimeBreak) {
         windows.push(`Sub at HT Break`);
       } else if (!touchesFulltimeBreak) {
@@ -119,6 +216,7 @@ export function LiveMatchHeader({
       }
       currentMarker += rotationInterval;
     }
+
     const uniqueWindows = windows.filter(
       (item, index) => windows.indexOf(item) === index,
     );
@@ -133,15 +231,11 @@ export function LiveMatchHeader({
       ? "1ST HALF"
       : "2ND HALF";
 
-  // 🚀 Intercept trigger evaluating notification permission state before clock starts
   const handleClockPressWithVerification = async () => {
-    // If the clock is currently active and the user wants to PAUSE, execute instantly
     if (liveMatch.isActive) {
       onTogglePlayPause();
       return;
     }
-
-    // Short circuit early if reminders are completely turned off in local match config
     if (matchConfig.remindersEnabled === false) {
       onTogglePlayPause();
       return;
@@ -149,13 +243,11 @@ export function LiveMatchHeader({
 
     try {
       const permission = await Notifications.getPermissionsAsync();
-
       if (permission.status === "granted") {
         onTogglePlayPause();
         return;
       }
 
-      // 🛑 SCENARIO B: User has previously blocked or declined permission across prior matches
       if (
         hasDeclinedPermissionsOnce ||
         permission.status === "denied" ||
@@ -174,7 +266,6 @@ export function LiveMatchHeader({
         return;
       }
 
-      // 📢 SCENARIO A: First-time prompt explanation block before executing system dialog
       Alert.alert(
         "Enable Substitution Reminders",
         "Enable notifications so we can remind you when it's time to make substitutions, even if your phone is locked.",
@@ -204,7 +295,6 @@ export function LiveMatchHeader({
         ],
       );
     } catch (e) {
-      // Safe fallback run execution for native thread errors
       onTogglePlayPause();
     }
   };
@@ -324,10 +414,10 @@ export function LiveMatchHeader({
 
 const styles = StyleSheet.create((theme) => ({
   headerSection: {
-    backgroundColor: theme.colors.surface, // Deep Space Surface Layer: #131b2e
+    backgroundColor: theme.colors.surface, // #131b2e
     padding: 12,
     borderBottomWidth: 1,
-    borderColor: theme.colors.border, // Structural Bright Border: #31394d
+    borderColor: theme.colors.border,
   },
   scoreboardRow: {
     flexDirection: "row",
@@ -338,12 +428,12 @@ const styles = StyleSheet.create((theme) => ({
   scoreContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#060e20", // brand-input field background
+    backgroundColor: "#060e20", // Brand dark canvas
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: theme.colors.border, // #31394d
+    borderColor: theme.colors.border,
     gap: 4,
   },
   teamScoreColumn: {
@@ -358,7 +448,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: 4,
   },
   stepperIcon: {
-    color: theme.colors.accentLightBlue, // Neon Green Action Trigger: #39FF14
+    color: theme.colors.accentLightBlue, // #39FF14
     fontSize: 16,
     fontWeight: "700",
   },
@@ -373,7 +463,7 @@ const styles = StyleSheet.create((theme) => ({
     fontWeight: "800",
   },
   teamCode: {
-    color: theme.colors.textSecondary, // Muted Slate Text: #94A3B8
+    color: theme.colors.textSecondary,
     fontSize: 11,
     fontWeight: "700",
   },
@@ -393,7 +483,7 @@ const styles = StyleSheet.create((theme) => ({
     textAlign: "right",
   },
   analyticsValue: {
-    color: theme.colors.primaryActionBlue, // Brand Primary Volt Accent: #d7ff00
+    color: theme.colors.primaryActionBlue, // #d7ff00
     fontSize: 18,
     fontWeight: "800",
     marginTop: 2,
@@ -422,7 +512,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: 6,
   },
   windowChip: (isActive: boolean) => ({
-    backgroundColor: isActive ? theme.colors.primaryActionBlue : "#060e20", // Volt highlight vs dark input background
+    backgroundColor: isActive ? theme.colors.primaryActionBlue : "#060e20", // Volt vs dark input background
     borderWidth: 1,
     borderColor: isActive
       ? theme.colors.primaryActionBlue
@@ -432,13 +522,13 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: 6,
   }),
   windowChipText: (isActive: boolean) => ({
-    color: isActive ? "#0b1326" : theme.colors.textSecondary, // Inverted deep canvas text overlay when active
+    color: isActive ? "#0b1326" : theme.colors.textSecondary,
     fontSize: 11,
     fontWeight: "600",
   }),
   clockContainer: {
     flex: 1.2,
-    backgroundColor: "#060e20", // brand-input background
+    backgroundColor: "#060e20",
     borderRadius: 10,
     borderWidth: 1,
     borderColor: theme.colors.border,
@@ -458,7 +548,7 @@ const styles = StyleSheet.create((theme) => ({
     fontVariant: ["tabular-nums"],
   },
   periodBadge: (isActive: boolean) => ({
-    backgroundColor: isActive ? "rgba(57, 255, 20, 0.15)" : theme.colors.border, // Green glow backdrop vs dark border
+    backgroundColor: isActive ? "rgba(57, 255, 20, 0.15)" : theme.colors.border,
     paddingVertical: 1,
     paddingHorizontal: 6,
     borderRadius: 4,
@@ -484,10 +574,10 @@ const styles = StyleSheet.create((theme) => ({
     marginTop: "auto",
     backgroundColor: isActive
       ? theme.colors.danger
-      : theme.colors.accentLightBlue, // Alert Red vs Vibrant Neon Green
+      : theme.colors.accentLightBlue,
   }),
   prominentPlayButtonText: (isActive: boolean) => ({
-    color: isActive ? "#FFFFFF" : "#0b1326", // High contrast white text vs deep space navy overlay text
+    color: isActive ? "#FFFFFF" : "#0b1326",
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
