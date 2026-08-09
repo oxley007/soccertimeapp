@@ -288,3 +288,28 @@ jest.mock("@expo/vector-icons", () => {
     MaterialIcons: View,
   };
 });
+
+// jest.setup.ts
+// Insulate Jest runners from native SDK 53+ push token listeners completely
+jest.mock("expo-notifications", () => ({
+  addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+  removePushTokenListener: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(() => Promise.resolve({ data: "mock-token" })),
+  requestPermissionsAsync: jest.fn(() =>
+    Promise.resolve({ status: "granted" }),
+  ),
+  getPermissionsAsync: jest.fn(() => Promise.resolve({ status: "granted" })),
+  setNotificationHandler: jest.fn(),
+  scheduleNotificationAsync: jest.fn(() =>
+    Promise.resolve("mock-notification-id"),
+  ),
+  cancelScheduledNotificationAsync: jest.fn(() => Promise.resolve()),
+}));
+
+// jest.setup.ts
+// Insulate component testing runners from native device awake state layers cleanly
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(),
+  useKeepAwake: jest.fn(),
+}));

@@ -16,6 +16,7 @@ import { MatchMetricsCard } from "../../components/match/MatchMetricsCard";
 import { MatchSettingsModal } from "../../components/match/MatchSettingsModal";
 import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
 import { auth } from "../../services/firebase";
+import { fetchUserCloudSnapshotData } from "../../services/firebaseServices";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 export default function MatchSettingsScreen() {
@@ -77,29 +78,33 @@ export default function MatchSettingsScreen() {
     );
   };
 
-  const handleSignOutPress = () => {
-    Alert.alert(
-      "Sign Out Account",
-      "Are you sure you want to log out of your NextSub account? Your local settings will remain safe, but cloud synchronization will pause.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Sign Out",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await signOut(auth);
-              Alert.alert(
-                "Signed Out",
-                "You have disconnected from cloud sync safely.",
-              );
-            } catch (error) {
-              Alert.alert("Error", "Failed to sign out cleanly.");
-            }
-          },
-        },
-      ],
+  // src/app/(tabs)/settings.tsx
+
+  const handleSignOutPress = async () => {
+    console.log(
+      "⚙️ [Settings Dashboard] Invoking secure logout dialog pipeline...",
     );
+
+    // 🚀 Added await keyword to anchor the background execution thread properly
+    await store.triggerSecureLogout(async () => {
+      try {
+        console.log(
+          "📡 [Settings Dashboard] User confirmed logout choice. Running Firebase signOut...",
+        );
+        await signOut(auth);
+
+        Alert.alert(
+          "Signed Out",
+          "You have disconnected from cloud sync safely.",
+        );
+      } catch (error) {
+        console.error(
+          "❌ [Settings Dashboard] Firebase sign-out failed:",
+          error,
+        );
+        Alert.alert("Error", "Failed to sign out cleanly.");
+      }
+    });
   };
 
   const handleDeleteAccountPress = () => {
@@ -147,7 +152,6 @@ export default function MatchSettingsScreen() {
       <View style={styles.topHeaderTitleBar}>
         <Text style={styles.headerTitleText}>⚙️ Match Configuration</Text>
       </View>
-
       <ScrollView
         style={styles.scrollViewCanvas}
         contentContainerStyle={styles.contentContainer}
@@ -290,7 +294,6 @@ export default function MatchSettingsScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
-
       <MonetisationStoreModal
         visible={storeModalVisible}
         onClose={() => setStoreModalVisible(false)}
@@ -300,12 +303,47 @@ export default function MatchSettingsScreen() {
         visible={authSheetVisible}
         promptMessage="Link your NextSub profile to access live cloud history snapshots across multiple active devices."
         onClose={() => setAuthSheetVisible(false)}
-        onAuthSuccess={(uId) => {
+        onAuthSuccess={async (uId) => {
           setAuthSheetVisible(false);
-          Alert.alert(
-            "Success",
-            "Profile successfully linked to the NextSub Cloud pipeline!",
-          );
+
+          try {
+            // 🚀 CAPTURE PRE-EXISTING DATA LAYER PROFILE STATES BEFORE EXECUTION
+            const localContextSnapshot = {
+              teams: store.teams,
+              players: store.players,
+              currentTeamId: store.currentTeamId,
+            };
+
+            // Pass the captured data state down to prevent data loss on initial signup paths
+            const syncPayload = await fetchUserCloudSnapshotData(
+              uId,
+              localContextSnapshot,
+            );
+
+            // Update local storage models seamlessly (preserves current data if cloud was empty)
+            await store.restoreUserCloudSession(syncPayload);
+
+            if (syncPayload.isNewUser) {
+              // Change text slightly if we migrated existing offline content up
+              const migratedLocalData = localContextSnapshot.players.length > 0;
+              Alert.alert(
+                "Welcome to NextSub!",
+                migratedLocalData
+                  ? "Your account is active! We have successfully backed up your existing local rosters and players to the cloud."
+                  : "Your cloud profile is successfully linked. New matches you track will auto-sync seamlessly from now on!",
+              );
+            } else {
+              Alert.alert(
+                "Data Sync Restored",
+                "Your offline team roster databases and match histories are completely up to date with your cloud repository profile!",
+              );
+            }
+          } catch (error) {
+            Alert.alert(
+              "Sync Warning",
+              "Authentication succeeded, but local relational databases failed to rehydrate safely.",
+            );
+          }
         }}
         onGuestBypass={() => setAuthSheetVisible(false)}
       />

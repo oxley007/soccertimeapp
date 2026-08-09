@@ -158,4 +158,11 @@ export interface PlayerStoreState {
   syncNotificationPipeline: () => Promise<void>;
   hasDeclinedPermissionsOnce: boolean;
   setHasDeclinedPermissionsOnce: (declined: boolean) => void;
+  restoreUserCloudSession: (payload: {
+    storeState: Partial<PlayerStoreState>;
+    sqliteRows: any[];
+  }) => Promise<void>;
+
+  // 🚀 SPRINT ADDITION: Global Destructive Alert Logout Handler
+  triggerSecureLogout: (onNavigationRedirect: () => void) => Promise<void>;
 }

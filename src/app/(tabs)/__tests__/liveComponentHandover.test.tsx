@@ -2,6 +2,62 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { usePlayerStore } from "../../../store/usePlayerStore";
 import LiveMatchCenterScreen from "../live";
 
+// ====================================================================
+// 🚀 FIXED SPRINT SUB-COMPONENT LAYOUT INTERCEPTORS
+// ====================================================================
+
+// 1. Prefix local fallback components with "Mock" to satisfy out-of-scope Babel validations
+const MockHeader = () => {
+  const React = require("react");
+  return React.createElement("View", { testID: "mock-header" });
+};
+
+const MockPitch = () => {
+  const React = require("react");
+  return React.createElement("View", { testID: "mock-pitch" });
+};
+
+jest.mock("../../../components/live/LiveMatchHeader", () => ({
+  LiveMatchHeader: () => {
+    const React = require("react");
+    return React.createElement("View", { testID: "mock-header" });
+  },
+}));
+
+jest.mock("../../../components/live/TacticalMatchPitch", () => ({
+  TacticalMatchPitch: () => {
+    const React = require("react");
+    return React.createElement("View", { testID: "mock-pitch" });
+  },
+}));
+
+jest.mock("../../../components/live/LiveMatchNextSubPanel", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    LiveMatchNextSubPanel: React.forwardRef((props: any, ref: any) =>
+      React.createElement(View, { testID: "mock-sub-panel" }),
+    ),
+  };
+});
+
+jest.mock("../../../components/match/PostGameSummaryModal", () => ({
+  PostGameSummaryModal: ({ visible }: { visible: boolean }) => {
+    const React = require("react");
+    return visible
+      ? React.createElement("Text", null, "Post-Game Performance Summary")
+      : null;
+  },
+}));
+
+jest.mock("../../../components/ui/MonetisationStoreModal", () => ({
+  MonetisationStoreModal: () => null,
+}));
+
+jest.mock("../../../components/auth/GlobalAuthSheet", () => ({
+  GlobalAuthSheet: () => null,
+}));
+
 // 🦄 COMPLETE SELF-CONTAINED JEST MOCK FOR UNISTYLES V3 (Zero Native File Evaluation)
 jest.mock("react-native-unistyles", () => {
   return {
@@ -28,7 +84,6 @@ jest.mock("react-native-unistyles", () => {
           typeof stylesFactory === "function"
             ? stylesFactory(mockTheme)
             : stylesFactory;
-
         return new Proxy(styles, {
           get: (target, prop) => {
             if (typeof target[prop] === "function") {
@@ -85,6 +140,13 @@ jest.mock("../../../services/analytics", () => ({
   },
 }));
 
+// Mock the timer hook definition
+jest.mock("../../../hooks/useLiveMatchTimer", () => ({
+  useLiveMatchTimer: () => ({
+    isMatchTimerFinished: true,
+  }),
+}));
+
 describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
   beforeEach(() => {
     usePlayerStore.getState().resetStore();
@@ -96,11 +158,16 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
   });
 
   it("should conceal the Finish Game CTA during normal mid-game active intervals", () => {
+    // Override the mock hook behavior locally for active mid-game states
+    require("../../../hooks/useLiveMatchTimer").useLiveMatchTimer = () => ({
+      isMatchTimerFinished: false,
+    });
+
     usePlayerStore.setState({
       liveMatch: {
         activeMatchId: "mock-active-game-id",
         isActive: true,
-        elapsedSeconds: 600, // 10 minutes elapsed
+        elapsedSeconds: 600,
         currentPeriod: 1,
         intermissionActive: false,
         intermissionElapsedSeconds: 0,
@@ -108,16 +175,27 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
         awayScore: 0,
         lastTimestamp: null,
       },
+      matchConfig: {
+        matchDuration: 40,
+        totalFieldPositions: 7,
+        includeGoalie: true,
+        subGroupSizeOverride: null,
+        remindersEnabled: false,
+      },
     });
 
     render(<LiveMatchCenterScreen />);
-
     const finishBtn = screen.queryByText("🏁 FINISH GAME & VIEW STATS");
     expect(finishBtn).toBeNull();
   });
 
   it("should show the Finish Game CTA at full-time end-state and trigger summary dashboard on tap", async () => {
-    const totalDurationSeconds = 40 * 60; // 2400 seconds
+    const totalDurationSeconds = 40 * 60;
+
+    // Explicitly enforce completion state rules
+    require("../../../hooks/useLiveMatchTimer").useLiveMatchTimer = () => ({
+      isMatchTimerFinished: true,
+    });
 
     usePlayerStore.setState({
       liveMatch: {
@@ -131,15 +209,20 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
         awayScore: 0,
         lastTimestamp: null,
       },
+      matchConfig: {
+        matchDuration: 40,
+        totalFieldPositions: 7,
+        includeGoalie: true,
+        subGroupSizeOverride: null,
+        remindersEnabled: false,
+      },
     });
 
     render(<LiveMatchCenterScreen />);
-
     const finishBtn = screen.getByText("🏁 FINISH GAME & VIEW STATS");
     expect(finishBtn).toBeTruthy();
 
     fireEvent.press(finishBtn);
-
     const modalTitle = screen.getByText("Post-Game Performance Summary");
     expect(modalTitle).toBeTruthy();
   });

@@ -1,7 +1,9 @@
 // src/store/usePlayerStore.ts
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Alert } from "react-native";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { DatabaseService } from "../services/databaseService";
 import { PlayerStoreState } from "../types/player";
 
 // Slice Imports
@@ -14,11 +16,129 @@ import { createRosterSlice } from "./slices/createRosterSlice";
 export const usePlayerStore = create<PlayerStoreState>()(
   persist(
     (set, get, store) => ({
+      // 1️⃣ Domain Slice Composition Layout Chains
       ...createMonetisationSlice(set, get, store),
       ...createRosterSlice(set, get, store),
       ...createMatchConfigSlice(set, get, store),
       ...createLiveMatchSlice(set, get, store),
       ...createNotificationSlice(set, get, store),
+
+      // 2️⃣ Global Cloud Restore Handler Pass (No Trailing Semicolons)
+      restoreUserCloudSession: async (payload) => {
+        // Enforce in-memory state overwrites down across all slice configurations
+        set({
+          ...payload.storeState,
+        });
+
+        // Safe async non-blocking SQLite data injection loop
+        await DatabaseService.executeWriteTransaction(async (db) => {
+          await db.execAsync("DELETE FROM player_match_stats");
+
+          for (const row of payload.sqliteRows) {
+            await db.runAsync(
+              "INSERT INTO player_match_stats (player_id, minutes_played) VALUES (?, ?)",
+              [row.player_id, row.minutes_played],
+            );
+          }
+        });
+
+        // Lock down drive sync safely
+        await usePlayerStore.persist.rehydrate();
+      },
+
+      // 3️⃣ Native Interactive Purge Options Action Trigger (Promise-Wrapped)
+      triggerSecureLogout: async (onNavigationRedirect: () => void) => {
+        return new Promise<void>((resolve) => {
+          Alert.alert(
+            "Sign Out Account",
+            "Are you sure you want to log out of your NextSub account? Your local settings will remain safe, but cloud synchronization will pause.",
+            [
+              {
+                text: "Cancel",
+                style: "cancel",
+                onPress: () => {
+                  resolve(); // Close the dialog box, do nothing
+                },
+              },
+              {
+                text: "Keep Local Data",
+                style: "default",
+                onPress: async () => {
+                  // Execute your auth context disconnect and file-based router routing step here
+                  await onNavigationRedirect();
+                  resolve();
+                },
+              },
+              {
+                text: "Wipe Everything",
+                style: "destructive",
+                onPress: async () => {
+                  // 1️⃣ Purge AsyncStorage and Zustand Cache layers safely
+                  await AsyncStorage.clear();
+                  usePlayerStore.persist.clearStorage();
+
+                  // 2️⃣ Clean SQLite structures sequentially using your write lock context wrapper
+                  await DatabaseService.executeWriteTransaction(async (db) => {
+                    try {
+                      // 🚀 THE FIX: Use a catch-guarded block to ensure missing tables don't halt logout
+                      console.log(
+                        "🧼 [Store Secure Logout] Purging relational player tables...",
+                      );
+
+                      // Option A: If you want to empty the table, use standard catch guarding:
+                      await db.execAsync("DELETE FROM player_match_stats");
+                    } catch (sqliteError: any) {
+                      // If the table doesn't exist yet, log the notice and absorb the error silently
+                      console.warn(
+                        "⚠️ [Store Secure Logout] SQLite Table purge bypassed:",
+                        sqliteError.message || sqliteError,
+                      );
+                    }
+                  });
+
+                  // 3️⃣ Completely reset application runtime memory boundaries
+                  set({
+                    teams: [],
+                    currentTeamId: null,
+                    players: [],
+                    tokens: 0,
+                    isSubscribed: false,
+                    scheduledTriggers: [],
+                    permissionPrePromptDismissed: false,
+                    hasDeclinedPermissionsOnce: false,
+                    matchConfig: {
+                      matchDuration: 0,
+                      totalFieldPositions: 0,
+                      includeGoalie: false,
+                      subGroupSizeOverride: null,
+                      remindersEnabled: false,
+                    },
+                    liveMatch: {
+                      activeMatchId: null,
+                      isActive: false,
+                      elapsedSeconds: 0,
+                      currentPeriod: 1,
+                      intermissionActive: false,
+                      intermissionElapsedSeconds: 0,
+                      homeScore: 0,
+                      awayScore: 0,
+                      lastTimestamp: null,
+                    },
+                  });
+
+                  // 4️⃣ Safely execute firebase signout and redirection
+                  console.log(
+                    "📡 [Store Secure Logout] Memory cleared. Invoking UI auth handoff pass...",
+                  );
+                  await onNavigationRedirect();
+                  resolve();
+                },
+              },
+            ],
+            { cancelable: false }, // Prevent accidental dismissals by clicking outside the box
+          );
+        });
+      },
     }),
     {
       name: "tactical-roster-storage",
@@ -31,11 +151,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
         tokens: state.tokens,
         isSubscribed: state.isSubscribed,
         liveMatch: state.liveMatch,
-        // 🚀 FIX: Whitelist the explicit user denial choice so consecutive games catch it permanently!
         hasDeclinedPermissionsOnce: state.hasDeclinedPermissionsOnce,
         permissionPrePromptDismissed: state.permissionPrePromptDismissed,
       }),
-      // Force the game clock to pause safely upon a cold restart
       onRehydrateStorage: () => (state) => {
         if (state && state.liveMatch) {
           state.liveMatch.isActive = false;
