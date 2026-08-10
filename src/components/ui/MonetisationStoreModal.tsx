@@ -249,7 +249,7 @@ const styles = StyleSheet.create((theme) => ({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(11, 19, 38, 0.75)", // Maps safely to deep overlay mask background
-    justify: "flex-end",
+    justifyContent: "flex-end", // 👈 FIX: Changed from 'justify' to 'justifyContent' to anchor to the bottom
   },
   modalContent: {
     backgroundColor: theme.colors.background, // Deep Space Navy Canvas: #0b1326
@@ -360,3 +360,31 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: 12,
   },
 }));
+
+/* 🧪 VOLATILE TEST ENGINE TRIGGER: REMOVE BEFORE PROD FLIGHT PACKAGING */
+/*
+<TouchableOpacity
+style={{
+  marginTop: 12,
+  backgroundColor: "rgba(57, 255, 20, 0.15)",
+  padding: 10,
+  borderRadius: 6,
+  borderWidth: 1,
+  borderColor: "#39FF14",
+  alignItems: "center",
+}}
+onPress={() => purchaseTokens(50)}
+activeOpacity={0.7}
+>
+<Text
+  style={{
+    color: "#39FF14",
+    fontWeight: "850",
+    fontSize: 11,
+    letterSpacing: 0.5,
+  }}
+>
+  ⚡ DEBUG DEV PASS: FORCE ADD +50 CREDITS
+</Text>
+</TouchableOpacity>
+*/

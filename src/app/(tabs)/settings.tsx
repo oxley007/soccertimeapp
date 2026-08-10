@@ -12,6 +12,7 @@ import {
 // 🦄 Unistyles v3: Direct component stylesheet binding parity without hooks
 import { StyleSheet } from "react-native-unistyles";
 import { GlobalAuthSheet } from "../../components/auth/GlobalAuthSheet";
+import { HalftimeConfigCard } from "../../components/match/HalftimeConfigCard";
 import { MatchMetricsCard } from "../../components/match/MatchMetricsCard";
 import { MatchSettingsModal } from "../../components/match/MatchSettingsModal";
 import { MonetisationStoreModal } from "../../components/ui/MonetisationStoreModal";
@@ -169,6 +170,12 @@ export default function MatchSettingsScreen() {
             />
           </View>
         </View>
+
+        <View style={styles.sectionWrapper}>
+          <Text style={styles.sectionLabelText}>Halftime Break Length</Text>
+          <HalftimeConfigCard />
+        </View>
+
         {/* --- 2. METRICS VISUALISATION CARD --- */}
         <View style={styles.sectionWrapper}>
           <Text style={styles.sectionLabelText}>Game Format Overview</Text>

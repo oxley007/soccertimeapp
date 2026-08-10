@@ -181,6 +181,7 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
         includeGoalie: true,
         subGroupSizeOverride: null,
         remindersEnabled: false,
+        halftimeDuration: 300,
       },
     });
 
@@ -215,6 +216,7 @@ describe("Live Match Center UI Integration & Game Handover Lifecycle", () => {
         includeGoalie: true,
         subGroupSizeOverride: null,
         remindersEnabled: false,
+        halftimeDuration: 300,
       },
     });
 

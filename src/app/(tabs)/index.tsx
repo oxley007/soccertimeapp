@@ -112,6 +112,27 @@ export default function RosterSetupScreen() {
     setEditingPlayerId(null);
   };
 
+  const handleWipeAllStoreDataPress = () => {
+    Alert.alert(
+      "🔴 WIPE ALL APPLICATION DATA?",
+      "WARNING: This action is permanent and completely irreversible. It will instantly erase your entire team database, custom player rosters, active match tokens, and configuration properties across all tables.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Yes, Delete Everything",
+          style: "destructive",
+          onPress: () => {
+            console.log(
+              "🔥 [Store Purge] User confirmed wipe request. Initializing atomic store reset...",
+            );
+            resetStore();
+          },
+        },
+      ],
+      { cancelable: true },
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
@@ -128,7 +149,7 @@ export default function RosterSetupScreen() {
           onAddTeam={addTeam}
           onUpdateTeam={updateTeam}
           onDeleteTeamConfirm={handleDeleteTeamConfirm}
-          onResetStore={resetStore}
+          onResetStore={handleWipeAllStoreDataPress} // 👈 Redirected to use your new secure alert confirmation wrapper
         />
 
         {currentTeamId === null ? (

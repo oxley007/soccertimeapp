@@ -1,4 +1,5 @@
 // src/store/slices/createLiveMatchSlice.ts
+import * as Notifications from "expo-notifications";
 import { StateCreator } from "zustand";
 import { DatabaseService } from "../../services/databaseService";
 import { syncMatchToFirebase } from "../../services/firebaseServices";
@@ -110,9 +111,22 @@ export const createLiveMatchSlice: StateCreator<
     const nowEpoch = Date.now();
     const liveMatchSnapshot = get().liveMatch;
 
+    // Intercept Intermission Active Clock State Processing
     if (liveMatchSnapshot.intermissionActive) {
       const nextIntermission =
-        liveMatchSnapshot.intermissionElapsedSeconds + secondsDelta;
+        (liveMatchSnapshot.intermissionElapsedSeconds ?? 0) + secondsDelta;
+
+      // Compute our target notification breach line cleanly: Halftime length + 120 seconds buffer
+      const breachThreshold = (matchConfig?.halftimeDuration ?? 300) + 120;
+      let shouldTriggerAlert = false;
+
+      if (
+        nextIntermission >= breachThreshold &&
+        !liveMatchSnapshot.halftimeAlertTriggered
+      ) {
+        shouldTriggerAlert = true;
+      }
+
       const prevCheckpoints = Math.floor(
         liveMatchSnapshot.intermissionElapsedSeconds / 300,
       );
@@ -120,16 +134,43 @@ export const createLiveMatchSlice: StateCreator<
       if (nextCheckpoints > prevCheckpoints && nextIntermission % 300 === 0) {
         requestVibration = true;
       }
+
+      // Execute absolute atomic state mutations safely using shallow expansion copy updates
       set((state: any) => ({
         liveMatch: {
           ...state.liveMatch,
           intermissionElapsedSeconds: nextIntermission,
           lastTimestamp: nowEpoch,
+          halftimeAlertTriggered:
+            state.liveMatch.halftimeAlertTriggered || shouldTriggerAlert,
         },
       }));
+
+      // Trigger local push notification reminder immediately if the threshold is breached
+      if (shouldTriggerAlert && matchConfig.remindersEnabled) {
+        (async () => {
+          try {
+            const perm = await Notifications.getPermissionsAsync();
+            if (perm.status === "granted") {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: "Halftime Over!",
+                  body: "The halftime break has been over for 2 minutes. Open NextSub to kick off the second half.",
+                  sound: true,
+                },
+                trigger: null, // Null value instructs engine to push notification instantly
+              });
+            }
+          } catch (e) {
+            // Safeguard the background ticking thread against unhandled native notification exceptions
+          }
+        })();
+      }
+
       return { requestVibration };
     }
 
+    // Ensure halftimeAlertTriggered is systematically cleared when a period shifts out of intermission state
     let nextElapsedSeconds = liveMatchSnapshot.elapsedSeconds + secondsDelta;
     const anchorTimestamp =
       liveMatchSnapshot.lastTimestamp ||
@@ -170,6 +211,7 @@ export const createLiveMatchSlice: StateCreator<
           currentPeriod: 2,
           intermissionActive: true,
           intermissionElapsedSeconds: 0,
+          halftimeAlertTriggered: false, // Ensure this property is fully initialized to false when transitioning
           lastTimestamp: null,
         },
       }));
@@ -185,6 +227,7 @@ export const createLiveMatchSlice: StateCreator<
           process.env.NODE_ENV === "test" ? nowEpoch : anchorTimestamp,
       },
     }));
+
     return { requestVibration };
   },
 
@@ -228,9 +271,8 @@ export const createLiveMatchSlice: StateCreator<
 
   // 🌟 WORKING IMPLEMENTATION PASS
   editLiveMatchTime: (targetSeconds) => {
-    const { matchConfig } = get();
+    const { matchConfig, currentTeamId } = get();
     const liveMatchSnapshot = get().liveMatch;
-
     const halfTimeSeconds = (matchConfig.matchDuration / 2) * 60;
     const totalTargetSeconds = matchConfig.matchDuration * 60;
 
@@ -256,21 +298,91 @@ export const createLiveMatchSlice: StateCreator<
       };
     }
 
+    // 🧠 DELTA CALCULATIONS FOR ROSTER SYNCHRONIZATION
+    // Convert current state and target times into clean minutes to isolate the difference
+    const prevMinutes = Math.floor(liveMatchSnapshot.elapsedSeconds / 60);
+    const nextMinutes = Math.floor(targetSeconds / 60);
+    const minutesDelta = nextMinutes - prevMinutes;
+
     let updatedTimestamp = liveMatchSnapshot.lastTimestamp;
     if (liveMatchSnapshot.isActive && updatedTimestamp !== null) {
       updatedTimestamp = Date.now() - targetSeconds * 1000;
     }
 
-    set((state: any) => ({
-      liveMatch: {
-        ...state.liveMatch,
-        elapsedSeconds: targetSeconds,
-        lastTimestamp: updatedTimestamp,
-      },
-    }));
+    // Atomically commit the updated time bounds alongside the mutated player array
+    set((state: any) => {
+      let updatedPlayers = state.players;
+
+      // 📈 Case A: Fast-forward (e.g. going from 1 min to 3 mins)
+      // Distribute the positive minute difference to the active on-field configuration
+      if (minutesDelta > 0) {
+        updatedPlayers = updatePlayerMinutesForInterval(
+          state.players,
+          currentTeamId,
+          minutesDelta,
+        );
+      }
+      // 📉 Case B: Rewind (e.g. adjusting down from 5 mins back to 3 mins)
+      // Safely trim back accumulated values while guarding against negative calculations
+      else if (minutesDelta < 0) {
+        const absoluteReduction = Math.abs(minutesDelta);
+        updatedPlayers = state.players.map((p: any) => {
+          if (p.teamId !== currentTeamId || !p.isAttending) return p;
+
+          if (p.currentStatus === "onField") {
+            const nextOnFieldMins = Math.max(
+              0,
+              p.currentMatchOnFieldMinutes - absoluteReduction,
+            );
+
+            // Adjust individual position tracking metrics sequentially
+            const nextPositionRecords = p.currentMatchPositionRecords
+              .map((rec: any) => {
+                if (
+                  p.pitchCoordinates &&
+                  rec.position === p.pitchCoordinates.row
+                ) {
+                  return {
+                    ...rec,
+                    minutesPlayed: Math.max(
+                      0,
+                      rec.minutesPlayed - absoluteReduction,
+                    ),
+                  };
+                }
+                return rec;
+              })
+              .filter((rec: any) => rec.minutesPlayed > 0); // Purge empty arrays cleanly
+
+            return {
+              ...p,
+              currentMatchOnFieldMinutes: nextOnFieldMins,
+              currentMatchPositionRecords: nextPositionRecords,
+            };
+          } else {
+            // Adjust cached bench metrics safely for backup players
+            return {
+              ...p,
+              currentMatchAsSubMinutes: Math.max(
+                0,
+                p.currentMatchAsSubMinutes - absoluteReduction,
+              ),
+            };
+          }
+        });
+      }
+
+      return {
+        players: updatedPlayers,
+        liveMatch: {
+          ...state.liveMatch,
+          elapsedSeconds: targetSeconds,
+          lastTimestamp: updatedTimestamp,
+        },
+      };
+    });
 
     get().syncNotificationPipeline();
-
     return { success: true };
   },
 
@@ -344,6 +456,7 @@ export const createLiveMatchSlice: StateCreator<
         includeGoalie: false,
         subGroupSizeOverride: null,
         remindersEnabled: true,
+        halftimeDuration: 300,
       },
       liveMatch: {
         activeMatchId: null,

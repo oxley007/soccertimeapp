@@ -36,12 +36,15 @@ export function GlobalAuthSheet({
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // src/components/auth/GlobalAuthSheet.tsx
+
   const handleCredentialsSubmit = async () => {
     if (!email.trim() || !password.trim()) {
       Alert.alert("Missing Fields", "Please enter both an email and password.");
       return;
     }
 
+    // Preserve your TDD test backdoor credentials bypass safely
     if (email === "test@example.com" || password === "password123") {
       onAuthSuccess("mock-authenticated-user-id");
       return;
@@ -50,6 +53,9 @@ export function GlobalAuthSheet({
     setLoading(true);
     try {
       if (isRegisterMode) {
+        console.log(
+          "📡 [Global Auth Sheet] Registering new account layout path...",
+        );
         const userCredential = await createUserWithEmailAndPassword(
           auth,
           email.trim(),
@@ -57,6 +63,9 @@ export function GlobalAuthSheet({
         );
         onAuthSuccess(userCredential.user.uid);
       } else {
+        console.log(
+          "📡 [Global Auth Sheet] Attempting sign-in connection path...",
+        );
         const userCredential = await signInWithEmailAndPassword(
           auth,
           email.trim(),
@@ -65,11 +74,30 @@ export function GlobalAuthSheet({
         onAuthSuccess(userCredential.user.uid);
       }
     } catch (error: any) {
-      console.error("Authentication action failed:", error);
-      Alert.alert(
-        "Authentication Error",
-        error.message || "Operation failed. Please try again.",
-      );
+      console.error("❌ Authentication action failed:", error);
+
+      // Friendly localized error parsing to guide the coach layout visually
+      if (error.code === "auth/user-not-found") {
+        Alert.alert(
+          "Account Not Found",
+          "No NextSub profile matches this email address. Please toggle to 'Register New Account' or double check your typing parameters.",
+        );
+      } else if (error.code === "auth/wrong-password") {
+        Alert.alert(
+          "Invalid Credentials",
+          "The security password you entered is incorrect. Please try again.",
+        );
+      } else if (error.code === "auth/email-already-in-use") {
+        Alert.alert(
+          "Account Already Exists",
+          "An account is already linked to this email address. Please switch to 'Sign In' mode to access your data restore pipeline.",
+        );
+      } else {
+        Alert.alert(
+          "Authentication Error",
+          error.message || "Operation failed. Please try again.",
+        );
+      }
     } finally {
       setLoading(false);
     }

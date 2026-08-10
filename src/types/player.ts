@@ -62,6 +62,7 @@ export interface MatchConfig {
   includeGoalie: boolean;
   subGroupSizeOverride: number | null;
   remindersEnabled: boolean;
+  halftimeDuration: number;
 }
 
 export interface LiveMatchState {
@@ -74,6 +75,7 @@ export interface LiveMatchState {
   homeScore: number;
   awayScore: number;
   lastTimestamp: number | null;
+  halftimeAlertTriggered?: boolean;
 }
 
 export interface SubstitutionRecommendation {
