@@ -104,8 +104,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
                     permissionPrePromptDismissed: false,
                     hasDeclinedPermissionsOnce: false,
                     matchConfig: {
-                      matchDuration: 0,
-                      totalFieldPositions: 0,
+                      matchDuration: 40,
+                      totalFieldPositions: 7,
                       includeGoalie: false,
                       subGroupSizeOverride: null,
                       remindersEnabled: false,

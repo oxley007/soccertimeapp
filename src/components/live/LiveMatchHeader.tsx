@@ -1,12 +1,15 @@
+// src/components/live/LiveMatchHeader.tsx
 import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  Modal,
   Platform,
   ScrollView,
   Text,
+  TextInput,
   TouchableOpacity,
   Vibration,
   View,
@@ -36,7 +39,6 @@ const SubWindowChip = memo(
   ({ windowStr, currentGameMins, intermissionActive }: SubWindowChipProps) => {
     const isBreakBadge = windowStr === "Sub at HT Break";
     let isCurrentWindow = false;
-
     if (isBreakBadge) {
       isCurrentWindow = intermissionActive;
     } else {
@@ -56,7 +58,7 @@ const SubWindowChip = memo(
 
     useEffect(() => {
       if (isCurrentWindow) {
-        // 🚀 Loop execution: Soft scale (1.0x to 1.15x) and fade opacity concurrently via JSI
+        // 🚀 Loop execution: Soft scale (1.0x to 1.12x) and fade opacity concurrently via JSI
         pulseScale.value = withRepeat(
           withSequence(
             withTiming(1.12, { duration: 600 }),
@@ -75,44 +77,35 @@ const SubWindowChip = memo(
         );
 
         // 📳 Tactical Multi-Pulse Native Haptic Trigger Block
-        // Only trigger if this specific active window hasn't already fired haptics
         if (lastVibratedWindow.current !== windowStr) {
           lastVibratedWindow.current = windowStr;
 
-          // Target Condition: Device is backgrounded/locked OR application is not actively watched
           if (AppState.currentState !== "active") {
             if (Platform.OS === "ios") {
-              // iOS Workaround: Fire 3 distinct calls separated by timeouts
-              Vibration.vibrate(); // First buzz
-              setTimeout(() => Vibration.vibrate(), 250); // Second buzz (100ms buzz + 150ms rest)
-              setTimeout(() => Vibration.vibrate(), 500); // Third buzz (cumulative delay)
+              Vibration.vibrate();
+              setTimeout(() => Vibration.vibrate(), 250);
+              setTimeout(() => Vibration.vibrate(), 500);
             } else {
-              // Android: Native pattern array engine
-              const THREE_BUZZES_PATTERN = [100, 150, 100, 150, 100];
+              const THREE_BUZZES_PATTERN = [0, 250, 250, 250, 250, 250];
               Vibration.vibrate(THREE_BUZZES_PATTERN);
             }
           }
         }
       } else {
-        // Explicitly clear animations when out of window bounds to save compute threads
         cancelAnimation(pulseScale);
         cancelAnimation(pulseOpacity);
         pulseScale.value = 1;
         pulseOpacity.value = 1;
-
-        // Reset reference block if window passes so it can re-trigger if needed
         if (lastVibratedWindow.current === windowStr) {
           lastVibratedWindow.current = null;
         }
       }
-
       return () => {
         cancelAnimation(pulseScale);
         cancelAnimation(pulseOpacity);
       };
     }, [isCurrentWindow, windowStr]);
 
-    // Fast JSI path mapping for styles without forcing React re-render passes
     const animatedPulseStyle = useAnimatedStyle(() => {
       return {
         transform: [{ scale: pulseScale.value }],
@@ -157,6 +150,15 @@ export function LiveMatchHeader({
   const setHasDeclinedPermissionsOnce = usePlayerStore(
     (state) => state.setHasDeclinedPermissionsOnce,
   );
+  const editLiveMatchTime = usePlayerStore((state) => state.editLiveMatchTime);
+
+  // Local state managers for parsing time input modifications
+  const [isEditModalVisible, setIsEditModalVisible] = useState(false);
+  const [inputMinutes, setInputMinutes] = useState("");
+  const [inputSeconds, setInputSeconds] = useState("");
+  const [validationWarning, setValidationWarning] = useState<string | null>(
+    null,
+  );
 
   const homeScore = liveMatch.homeScore ?? 0;
   const awayScore = liveMatch.awayScore ?? 0;
@@ -193,15 +195,14 @@ export function LiveMatchHeader({
     const halfTimeMinutes = totalMinutes / 2;
     const windowSize = Math.max(1, Math.round(totalMinutes * 0.05));
     const thresholdMinutes = totalMinutes * 0.05;
-
     let currentMarker = rotationInterval;
+
     while (currentMarker < totalMinutes) {
       const windowStart = Math.max(0, Math.round(currentMarker));
       const windowEnd = Math.min(
         totalMinutes,
         Math.round(currentMarker + windowSize),
       );
-
       const touchesHalftimeBreak =
         windowStart >= halfTimeMinutes - thresholdMinutes &&
         windowStart <= halfTimeMinutes + thresholdMinutes;
@@ -231,6 +232,41 @@ export function LiveMatchHeader({
       ? "1ST HALF"
       : "2ND HALF";
 
+  // Pre-populate time input modal using current elapsed seconds values
+  const handleOpenEditModal = () => {
+    const totalCurrentSeconds = liveMatch.elapsedSeconds;
+    const mins = Math.floor(totalCurrentSeconds / 60);
+    const secs = totalCurrentSeconds % 60;
+    setInputMinutes(mins.toString());
+    setInputSeconds(secs.toString().padStart(2, "0"));
+    setValidationWarning(null);
+    setIsEditModalVisible(true);
+  };
+
+  const handleSaveEditedTime = () => {
+    const minsParsed = parseInt(inputMinutes, 10) || 0;
+    const secsParsed = parseInt(inputSeconds, 10) || 0;
+    const targetTotalSeconds = minsParsed * 60 + secsParsed;
+
+    const result = editLiveMatchTime(targetTotalSeconds);
+
+    if (!result.success) {
+      const boundaryMinutes = Math.floor((result.maxAllowedSeconds ?? 0) / 60);
+      if (result.errorReason === "OVER_HALF_TIME") {
+        setValidationWarning(
+          `1st Half edits are limited to Half-Time (${boundaryMinutes}:00).`,
+        );
+      } else if (result.errorReason === "OVER_FULL_TIME") {
+        setValidationWarning(
+          `2nd Half edits are limited to Full-Time (${boundaryMinutes}:00).`,
+        );
+      }
+      return;
+    }
+
+    setIsEditModalVisible(false);
+  };
+
   const handleClockPressWithVerification = async () => {
     if (liveMatch.isActive) {
       onTogglePlayPause();
@@ -240,14 +276,12 @@ export function LiveMatchHeader({
       onTogglePlayPause();
       return;
     }
-
     try {
       const permission = await Notifications.getPermissionsAsync();
       if (permission.status === "granted") {
         onTogglePlayPause();
         return;
       }
-
       if (
         hasDeclinedPermissionsOnce ||
         permission.status === "denied" ||
@@ -265,7 +299,6 @@ export function LiveMatchHeader({
         );
         return;
       }
-
       Alert.alert(
         "Enable Substitution Reminders",
         "Enable notifications so we can remind you when it's time to make substitutions, even if your phone is locked.",
@@ -353,9 +386,22 @@ export function LiveMatchHeader({
           activeOpacity={0.75}
         >
           <View style={styles.clockTimeWrapper}>
-            <Text style={styles.clockTimer}>
-              {formatSecondsToMinutes(liveMatch.elapsedSeconds)}
-            </Text>
+            <View style={styles.timeRow}>
+              <Text style={styles.clockTimer}>
+                {formatSecondsToMinutes(liveMatch.elapsedSeconds)}
+              </Text>
+              {/* Pencil icon button triggers manual time entry modal pass */}
+              <TouchableOpacity
+                style={styles.editIconBtn}
+                onPress={(e) => {
+                  e.stopPropagation(); // Prevents play/pause toggles upon clicking edit
+                  handleOpenEditModal();
+                }}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="pencil" size={13} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
             <View style={styles.periodBadge(liveMatch.isActive)}>
               <Text style={styles.periodText}>{periodLabel}</Text>
             </View>
@@ -408,6 +454,70 @@ export function LiveMatchHeader({
           ))}
         </ScrollView>
       </View>
+
+      {/* Embedded Manual Match Time Adjustment Modal Block */}
+      <Modal visible={isEditModalVisible} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Adjust Game Clock</Text>
+
+            {validationWarning && (
+              <View style={styles.warningContainer}>
+                <Text style={styles.warningText}>{validationWarning}</Text>
+              </View>
+            )}
+
+            <View style={styles.inputContainerRow}>
+              <View style={styles.fieldColumn}>
+                <Text style={styles.inputFieldLabel}>MINUTES</Text>
+                <TextInput
+                  style={styles.timeInput}
+                  keyboardType="number-pad"
+                  value={inputMinutes}
+                  onChangeText={(val) =>
+                    setInputMinutes(val.replace(/[^0-9]/g, ""))
+                  }
+                  maxLength={3}
+                  placeholder="0"
+                  placeholderTextColor="#64748B"
+                />
+              </View>
+              <Text style={styles.inputTimeDivider}>:</Text>
+              <View style={styles.fieldColumn}>
+                <Text style={styles.inputFieldLabel}>SECONDS</Text>
+                <TextInput
+                  style={styles.timeInput}
+                  keyboardType="number-pad"
+                  value={inputSeconds}
+                  onChangeText={(val) =>
+                    setInputSeconds(val.replace(/[^0-9]/g, ""))
+                  }
+                  maxLength={2}
+                  placeholder="00"
+                  placeholderTextColor="#64748B"
+                />
+              </View>
+            </View>
+
+            <View style={styles.modalActionRow}>
+              <TouchableOpacity
+                style={styles.cancelModalBtn}
+                onPress={() => setIsEditModalVisible(false)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveModalBtn}
+                onPress={handleSaveEditedTime}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.saveBtnText}>Apply</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -428,7 +538,7 @@ const styles = StyleSheet.create((theme) => ({
   scoreContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#060e20", // Brand dark canvas
+    backgroundColor: "#060e20", // Brand dark canvas Color
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 8,
@@ -512,7 +622,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: 6,
   },
   windowChip: (isActive: boolean) => ({
-    backgroundColor: isActive ? theme.colors.primaryActionBlue : "#060e20", // Volt vs dark input background
+    backgroundColor: isActive ? theme.colors.primaryActionBlue : "#060e20",
     borderWidth: 1,
     borderColor: isActive
       ? theme.colors.primaryActionBlue
@@ -541,11 +651,21 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: 8,
     paddingBottom: 4,
   },
+  timeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingLeft: 16,
+  },
   clockTimer: {
     color: theme.colors.textPrimary,
     fontSize: 22,
     fontWeight: "bold",
     fontVariant: ["tabular-nums"],
+  },
+  editIconBtn: {
+    padding: 4,
   },
   periodBadge: (isActive: boolean) => ({
     backgroundColor: isActive ? "rgba(57, 255, 20, 0.15)" : theme.colors.border,
@@ -582,4 +702,110 @@ const styles = StyleSheet.create((theme) => ({
     fontWeight: "900",
     letterSpacing: 0.8,
   }),
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(11, 19, 38, 0.8)", // Semi-transparent navy backdrop mask
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 320,
+    backgroundColor: theme.colors.background, // Deep Space Navy Background
+    borderRadius: 12,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: theme.colors.border, // Structural outline
+  },
+  modalTitle: {
+    color: theme.colors.textPrimary,
+    fontSize: 16,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 16,
+  },
+  warningContainer: {
+    backgroundColor: "rgba(234, 179, 8, 0.15)", // Alert Yellow translucent fill
+    borderWidth: 1,
+    borderColor: theme.colors.alertYellow,
+    padding: 10,
+    borderRadius: 6,
+    marginBottom: 14,
+  },
+  warningText: {
+    color: theme.colors.alertYellow,
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
+    lineHeight: 16,
+  },
+  inputContainerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    marginBottom: 20,
+  },
+  fieldColumn: {
+    alignItems: "center",
+    gap: 4,
+  },
+  inputFieldLabel: {
+    color: theme.colors.textSecondary,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+  },
+  timeInput: {
+    width: 72,
+    height: 48,
+    backgroundColor: theme.colors.surface, // Deep Space Surface
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 8,
+    color: theme.colors.textPrimary,
+    fontSize: 20,
+    fontWeight: "bold",
+    textAlign: "center",
+  },
+  inputTimeDivider: {
+    color: theme.colors.textSecondary,
+    fontSize: 24,
+    fontWeight: "bold",
+    paddingTop: 14,
+  },
+  modalActionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  cancelModalBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelBtnText: {
+    color: theme.colors.textSecondary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  saveModalBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: theme.colors.accentLightBlue, // Vibrant Neon Action Green
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveBtnText: {
+    color: "#0b1326", // Deep space text inversion contrast
+    fontSize: 13,
+    fontWeight: "bold",
+  },
 }));

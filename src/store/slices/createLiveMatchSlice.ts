@@ -1,3 +1,4 @@
+// src/store/slices/createLiveMatchSlice.ts
 import { StateCreator } from "zustand";
 import { DatabaseService } from "../../services/databaseService";
 import { syncMatchToFirebase } from "../../services/firebaseServices";
@@ -11,8 +12,6 @@ import {
   SubstitutionRecommendation,
 } from "../../types/player";
 import { updatePlayerMinutesForInterval } from "../utils/clockHelpers";
-
-//const db = SQLite.openDatabaseSync("team_stats.db");
 
 export interface LiveMatchSlice {
   liveMatch: LiveMatchState;
@@ -37,6 +36,12 @@ export interface LiveMatchSlice {
   resetStore: () => void;
   updateMatchScore: (homeDelta: number, awayDelta: number) => void;
   resetPlaygroundWithoutSaving: () => void;
+  // 🌟 Clean Abstract Signature (Zero code blocks inside the interface)
+  editLiveMatchTime: (targetSeconds: number) => {
+    success: boolean;
+    errorReason?: "OVER_HALF_TIME" | "OVER_FULL_TIME";
+    maxAllowedSeconds?: number;
+  };
 }
 
 let matchCompletionLockInProgress = false;
@@ -87,7 +92,6 @@ export const createLiveMatchSlice: StateCreator<
         },
       };
     });
-    // 🚀 Sync notification timelines directly when starting or resuming play
     get().syncNotificationPipeline();
   },
 
@@ -95,7 +99,6 @@ export const createLiveMatchSlice: StateCreator<
     set((state: any) => ({
       liveMatch: { ...state.liveMatch, isActive: false, lastTimestamp: null },
     }));
-    // 🚀 Immediately clear down scheduled background notifications on pause
     get().syncNotificationPipeline();
   },
 
@@ -107,11 +110,9 @@ export const createLiveMatchSlice: StateCreator<
     const nowEpoch = Date.now();
     const liveMatchSnapshot = get().liveMatch;
 
-    // 1. Handle Intermission Period safely
     if (liveMatchSnapshot.intermissionActive) {
       const nextIntermission =
         liveMatchSnapshot.intermissionElapsedSeconds + secondsDelta;
-
       const prevCheckpoints = Math.floor(
         liveMatchSnapshot.intermissionElapsedSeconds / 300,
       );
@@ -119,7 +120,6 @@ export const createLiveMatchSlice: StateCreator<
       if (nextCheckpoints > prevCheckpoints && nextIntermission % 300 === 0) {
         requestVibration = true;
       }
-
       set((state: any) => ({
         liveMatch: {
           ...state.liveMatch,
@@ -130,24 +130,20 @@ export const createLiveMatchSlice: StateCreator<
       return { requestVibration };
     }
 
-    // 2. 🚀 ABSOLUTE DRIFT ENGINE VS JEST TEST ENVIRONMENT INTERCEPTOR
     let nextElapsedSeconds = liveMatchSnapshot.elapsedSeconds + secondsDelta;
     const anchorTimestamp =
       liveMatchSnapshot.lastTimestamp ||
       nowEpoch - liveMatchSnapshot.elapsedSeconds * 1000;
 
     if (process.env.NODE_ENV !== "test") {
-      // Production absolute time engine mapping
       const totalRealWorldMsPassed = nowEpoch - anchorTimestamp;
       nextElapsedSeconds = Math.floor(totalRealWorldMsPassed / 1000);
     }
 
-    // Enforce strict upper boundaries
     if (nextElapsedSeconds >= totalTargetSeconds) {
       nextElapsedSeconds = totalTargetSeconds;
     }
 
-    // 3. Distribute minutes to players based on the calculated catch-up delta
     const prevMinutes = Math.floor(liveMatchSnapshot.elapsedSeconds / 60);
     const nextMinutes = Math.floor(nextElapsedSeconds / 60);
     const minutesEarned = nextMinutes - prevMinutes;
@@ -162,8 +158,6 @@ export const createLiveMatchSlice: StateCreator<
       }));
     }
 
-    // 4. Handle Half-Time Transition Boundary
-    // Inside the boundary condition checking for the Halftime Transition:
     if (
       liveMatchSnapshot.currentPeriod === 1 &&
       nextElapsedSeconds >= halfTimeSeconds
@@ -179,12 +173,10 @@ export const createLiveMatchSlice: StateCreator<
           lastTimestamp: null,
         },
       }));
-      // 🚀 Sync the pipeline to drop the active notification queue during halftime
       get().syncNotificationPipeline();
       return { requestVibration: true };
     }
 
-    // 5. Commit state updates safely
     set((state: any) => ({
       liveMatch: {
         ...state.liveMatch,
@@ -193,7 +185,6 @@ export const createLiveMatchSlice: StateCreator<
           process.env.NODE_ENV === "test" ? nowEpoch : anchorTimestamp,
       },
     }));
-
     return { requestVibration };
   },
 
@@ -203,7 +194,6 @@ export const createLiveMatchSlice: StateCreator<
     const {
       getSubstitutionRecommendations,
     } = require("../utils/substitutionHelpers");
-
     return getSubstitutionRecommendations({
       players,
       currentTeamId,
@@ -216,7 +206,6 @@ export const createLiveMatchSlice: StateCreator<
     set((state: any) => ({
       players: state.players.map((p: Player) => {
         if (p.id !== playerId) return p;
-
         let records = [...p.currentMatchPositionRecords];
         if (status === "onField" && position) {
           const matchIdx = records.findIndex(
@@ -228,7 +217,6 @@ export const createLiveMatchSlice: StateCreator<
             records.push({ position, minutesPlayed: 0 });
           }
         }
-
         return {
           ...p,
           currentStatus: status,
@@ -236,6 +224,54 @@ export const createLiveMatchSlice: StateCreator<
         };
       }),
     }));
+  },
+
+  // 🌟 WORKING IMPLEMENTATION PASS
+  editLiveMatchTime: (targetSeconds) => {
+    const { matchConfig } = get();
+    const liveMatchSnapshot = get().liveMatch;
+
+    const halfTimeSeconds = (matchConfig.matchDuration / 2) * 60;
+    const totalTargetSeconds = matchConfig.matchDuration * 60;
+
+    if (
+      liveMatchSnapshot.currentPeriod === 1 &&
+      targetSeconds > halfTimeSeconds
+    ) {
+      return {
+        success: false,
+        errorReason: "OVER_HALF_TIME",
+        maxAllowedSeconds: halfTimeSeconds,
+      };
+    }
+
+    if (
+      liveMatchSnapshot.currentPeriod === 2 &&
+      targetSeconds > totalTargetSeconds
+    ) {
+      return {
+        success: false,
+        errorReason: "OVER_FULL_TIME",
+        maxAllowedSeconds: totalTargetSeconds,
+      };
+    }
+
+    let updatedTimestamp = liveMatchSnapshot.lastTimestamp;
+    if (liveMatchSnapshot.isActive && updatedTimestamp !== null) {
+      updatedTimestamp = Date.now() - targetSeconds * 1000;
+    }
+
+    set((state: any) => ({
+      liveMatch: {
+        ...state.liveMatch,
+        elapsedSeconds: targetSeconds,
+        lastTimestamp: updatedTimestamp,
+      },
+    }));
+
+    get().syncNotificationPipeline();
+
+    return { success: true };
   },
 
   executeSingleSubstitution: (playerOffId: string, playerOnId: string) => {
@@ -246,7 +282,6 @@ export const createLiveMatchSlice: StateCreator<
       const targetedCoordinates = outgoingPlayer
         ? outgoingPlayer.pitchCoordinates
         : null;
-
       return {
         players: state.players.map((p: Player) => {
           if (p.id === playerOffId) {
@@ -324,36 +359,29 @@ export const createLiveMatchSlice: StateCreator<
     }),
 
   completeMatchAndHandover: async (userId, matchId) => {
-    // 🛡️ REJECTION BLOCK: If a submission loop pass is already processing, instantly abort!
     if (matchCompletionLockInProgress) {
       console.warn(
         "[LiveMatchSlice] Intercepted duplicate multi-tap submission request. Aborting execution thread.",
       );
       return;
     }
-
     const currentPlayers = get().players;
     const currentTeamId = get().currentTeamId;
     const finalHomeScore = get().liveMatch.homeScore ?? 0;
     const finalAwayScore = get().liveMatch.awayScore ?? 0;
 
     try {
-      // Engage the transaction lock gate
       matchCompletionLockInProgress = true;
-
-      // 1. ✅ STEP 1: Execute all native SQLite database writes SEQUENTIALLY inside the concurrency mutex
       await DatabaseService.executeWriteTransaction(async (db) => {
         const participatingPlayers = currentPlayers.filter(
           (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
         );
-
         for (const player of participatingPlayers) {
           const totalTimeOnField = player.currentMatchOnFieldMinutes;
           const totalTimeAsSub = player.currentMatchAsSubMinutes;
           const positionBreakdownStr = JSON.stringify(
             player.currentMatchPositionRecords,
           );
-
           try {
             const paramMatchId = String(
               matchId || `match-unknown-${Date.now()}`,
@@ -374,9 +402,7 @@ export const createLiveMatchSlice: StateCreator<
               : 0;
 
             await db.runAsync(
-              `INSERT INTO player_match_history 
-                    (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown, homeScore, awayScore) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              `INSERT INTO player_match_history (matchId, playerId, totalTimeOnField, totalTimeAsSub, positionBreakdown, homeScore, awayScore) VALUES (?, ?, ?, ?, ?, ?, ?)`,
               [
                 paramMatchId,
                 paramPlayerId,
@@ -396,7 +422,6 @@ export const createLiveMatchSlice: StateCreator<
         }
       });
 
-      // 2. 🚀 STEP 2: Handle optional external cloud Firebase syncing
       const firebaseUploadPayload: Player[] = currentPlayers
         .filter(
           (p: Player) => p.teamId === currentTeamId && p.isAttending === true,
@@ -430,10 +455,8 @@ export const createLiveMatchSlice: StateCreator<
         }
       }
 
-      // 3. ✅ STEP 3: Reset local memory player instances synchronously
       const updatedStorePlayers = currentPlayers.map((player: Player) => {
         if (player.teamId !== currentTeamId) return player;
-
         return {
           ...player,
           currentStatus: "sub" as PlayerMatchStatus,
@@ -445,7 +468,6 @@ export const createLiveMatchSlice: StateCreator<
         };
       });
 
-      // 4. 🧠 STEP 4: Atomically commit the updated states to the hydrated Zustand store
       set((state) => ({
         ...state,
         players: updatedStorePlayers,
@@ -462,7 +484,6 @@ export const createLiveMatchSlice: StateCreator<
         },
       }));
     } finally {
-      // Always lift the structural lock gate once execution pipelines fully clear
       matchCompletionLockInProgress = false;
     }
   },
@@ -470,10 +491,8 @@ export const createLiveMatchSlice: StateCreator<
   resetPlaygroundWithoutSaving: () => {
     const currentPlayers = get().players;
     const currentTeamId = get().currentTeamId;
-
     const resetStorePlayers: Player[] = currentPlayers.map((player: Player) => {
       if (player.teamId !== currentTeamId) return player;
-
       return {
         ...player,
         currentStatus: "sub" as PlayerMatchStatus,
@@ -484,7 +503,6 @@ export const createLiveMatchSlice: StateCreator<
         historicalStats: [] as HistoricalPlayerMatchStats[],
       };
     });
-
     set((state) => ({
       ...state,
       players: resetStorePlayers,

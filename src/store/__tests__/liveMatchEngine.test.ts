@@ -318,4 +318,92 @@ describe("Background Real-Time Temporal Catch-Up Engine", () => {
     expect(usePlayerStore.getState().liveMatch.elapsedSeconds).toBe(600);
     expect(updatedPlayer.currentMatchOnFieldMinutes).toBe(10);
   });
+
+  // =========================================================================
+  // 🌟 SPRINT TEST COVERAGE: MANUAL MATCH TIME ADJUSMENT BOUNDARY CONTRACTS
+  // =========================================================================
+  describe("Manual Clock Adjustment & Period Boundary Enforcement Engine", () => {
+    it("should successfully overwrite elapsedSeconds when target modifications fall within safe operational windows", () => {
+      const store = usePlayerStore.getState();
+      store.updateMatchConfig({ matchDuration: 40 }); // 20m halves = 1200 seconds
+
+      // Act: Manually adjust the clock to 5 minutes and 30 seconds (330 seconds) during 1st half
+      const result = store.editLiveMatchTime(330);
+
+      // Assert
+      expect(result.success).toBe(true);
+      expect(usePlayerStore.getState().liveMatch.elapsedSeconds).toBe(330);
+    });
+
+    it("should reject and block time adjustments that exceed the halftime mark while in the first half period", () => {
+      const store = usePlayerStore.getState();
+      store.updateMatchConfig({ matchDuration: 40 }); // Halftime boundary is exactly 1200 seconds
+
+      // Force store baseline into first half state explicitly
+      usePlayerStore.setState((state: any) => ({
+        liveMatch: { ...state.liveMatch, currentPeriod: 1, elapsedSeconds: 0 },
+      }));
+
+      // Act: Attempt to manually edit the clock to 25 minutes (1500 seconds)
+      const result = store.editLiveMatchTime(1500);
+
+      // Assert
+      expect(result.success).toBe(false);
+      expect(result.errorReason).toBe("OVER_HALF_TIME");
+      expect(result.maxAllowedSeconds).toBe(1200);
+      // Clock must remain safely insulated from mutation
+      expect(usePlayerStore.getState().liveMatch.elapsedSeconds).toBe(0);
+    });
+
+    it("should reject and block time adjustments that exceed the total match length limit while in the second half period", () => {
+      const store = usePlayerStore.getState();
+      store.updateMatchConfig({ matchDuration: 40 }); // Fulltime boundary is exactly 2400 seconds
+
+      // Force store baseline into second half state explicitly
+      usePlayerStore.setState((state: any) => ({
+        liveMatch: {
+          ...state.liveMatch,
+          currentPeriod: 2,
+          elapsedSeconds: 1300,
+        },
+      }));
+
+      // Act: Attempt to manually edit the clock to 45 minutes (2700 seconds)
+      const result = store.editLiveMatchTime(2700);
+
+      // Assert
+      expect(result.success).toBe(false);
+      expect(result.errorReason).toBe("OVER_FULL_TIME");
+      expect(result.maxAllowedSeconds).toBe(2400);
+      // Clock must preserve previous timeline values cleanly
+      expect(usePlayerStore.getState().liveMatch.elapsedSeconds).toBe(1300);
+    });
+
+    it("should smoothly offset the drift engine background anchor timestamp if the clock is actively running during edit updates", () => {
+      const store = usePlayerStore.getState();
+      store.updateMatchConfig({ matchDuration: 40 });
+
+      // Set initial ticking clock state
+      usePlayerStore.setState((state: any) => ({
+        liveMatch: {
+          ...state.liveMatch,
+          isActive: true,
+          elapsedSeconds: 60,
+          lastTimestamp: Date.now() - 60000,
+        },
+      }));
+
+      // Act: Edit time to 10 minutes (600 seconds)
+      const result = store.editLiveMatchTime(600);
+      const postEditState = usePlayerStore.getState().liveMatch;
+
+      // Assert
+      expect(result.success).toBe(true);
+      expect(postEditState.elapsedSeconds).toBe(600);
+      // Confirm that anchor drifted backward to prevent the catch-up mechanism from wiping the modification
+      expect(postEditState.lastTimestamp).toBeLessThanOrEqual(
+        Date.now() - 600000,
+      );
+    });
+  });
 });

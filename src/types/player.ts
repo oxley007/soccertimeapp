@@ -141,6 +141,12 @@ export interface PlayerStoreState {
     playerOnId: string,
   ) => boolean;
 
+  editLiveMatchTime: (targetSeconds: number) => {
+    success: boolean;
+    errorReason?: "OVER_HALF_TIME" | "OVER_FULL_TIME";
+    maxAllowedSeconds?: number;
+  };
+
   // --- MONETISATION AND TOKEN WALLET STATES & ACTIONS (UPDATED) ---
   tokens: number;
   isSubscribed: boolean;
