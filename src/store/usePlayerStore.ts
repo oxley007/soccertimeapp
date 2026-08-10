@@ -33,7 +33,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         // Safe async non-blocking SQLite data injection loop
         await DatabaseService.executeWriteTransaction(async (db) => {
           await db.execAsync("DELETE FROM player_match_stats");
-
           for (const row of payload.sqliteRows) {
             await db.runAsync(
               "INSERT INTO player_match_stats (player_id, minutes_played) VALUES (?, ?)",
@@ -80,15 +79,11 @@ export const usePlayerStore = create<PlayerStoreState>()(
                   // 2️⃣ Clean SQLite structures sequentially using your write lock context wrapper
                   await DatabaseService.executeWriteTransaction(async (db) => {
                     try {
-                      // 🚀 THE FIX: Use a catch-guarded block to ensure missing tables don't halt logout
                       console.log(
                         "🧼 [Store Secure Logout] Purging relational player tables...",
                       );
-
-                      // Option A: If you want to empty the table, use standard catch guarding:
                       await db.execAsync("DELETE FROM player_match_stats");
                     } catch (sqliteError: any) {
-                      // If the table doesn't exist yet, log the notice and absorb the error silently
                       console.warn(
                         "⚠️ [Store Secure Logout] SQLite Table purge bypassed:",
                         sqliteError.message || sqliteError,
@@ -96,13 +91,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
                     }
                   });
 
-                  // 3️⃣ Completely reset application runtime memory boundaries
+                  // 3️⃣ Completely reset application runtime memory boundaries including monetization details
                   set({
                     teams: [],
                     currentTeamId: null,
                     players: [],
                     tokens: 0,
                     isSubscribed: false,
+                    expirationTimestamp: null, // 🌟 Explicit Reset: Prevent expired state leaks
+                    isCheckingSubscription: false, // 🌟 Explicit Reset: Reset transient processing parameters
                     scheduledTriggers: [],
                     permissionPrePromptDismissed: false,
                     hasDeclinedPermissionsOnce: false,
@@ -150,6 +147,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
         matchConfig: state.matchConfig,
         tokens: state.tokens,
         isSubscribed: state.isSubscribed,
+        expirationTimestamp: state.expirationTimestamp, // 🌟 Explicit Sync: Keep timestamp across application restarts
         liveMatch: state.liveMatch,
         hasDeclinedPermissionsOnce: state.hasDeclinedPermissionsOnce,
         permissionPrePromptDismissed: state.permissionPrePromptDismissed,

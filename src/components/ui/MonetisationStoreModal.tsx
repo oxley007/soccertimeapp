@@ -1,3 +1,4 @@
+// src/components/ui/MonetisationStoreModal.tsx
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -28,51 +29,73 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
   onClose,
   isHardStop = false,
 }) => {
-  const store = usePlayerStore();
+  // Use specific shallow selectors to insulate the modal from global roster re-render overhead
+  const isSubscribed = usePlayerStore((state) => state.isSubscribed);
+  const expirationTimestamp = usePlayerStore(
+    (state) => state.expirationTimestamp,
+  );
+  const toggleSubscription = usePlayerStore(
+    (state) => state.toggleSubscription,
+  );
+  const purchaseTokens = usePlayerStore((state) => state.purchaseTokens);
+  const verifySubscriptionGracePeriod = usePlayerStore(
+    (state) => state.verifySubscriptionGracePeriod,
+  );
+
   const [loading, setLoading] = useState<boolean>(false);
   const [subOffers, setSubOffers] = useState<RevenueCatPackageItem[]>([]);
   const [tokenOffers, setTokenOffers] = useState<RevenueCatPackageItem[]>([]);
 
+  // Determine if the intercept reason is a flat token shortfall or a time expiration milestone
+  const isExpiredIntercept =
+    isHardStop &&
+    expirationTimestamp !== null &&
+    Date.now() >= expirationTimestamp;
+
   useEffect(() => {
     if (visible) {
       analyticsService.trackEvent("MONETISATION_INTERCEPT_SHOWN", {
-        interceptTriggerReason: isHardStop ? "zero_balance" : "user_browse",
+        interceptTriggerReason: isExpiredIntercept
+          ? "subscription_expired"
+          : isHardStop
+            ? "zero_balance"
+            : "user_browse",
       });
 
       const fetchProducts = async () => {
         setLoading(true);
         const { subscriptions, tokens } =
           await RevenueCatService.loadStoreOfferings();
-
         console.log(
           `[RevenueCat] Loaded ${subscriptions.length} subscriptions and ${tokens.length} token bundles`,
         );
-
         setSubOffers(subscriptions);
         setTokenOffers(tokens);
         setLoading(false);
       };
-
       fetchProducts();
     }
-  }, [visible, isHardStop]);
+  }, [visible, isHardStop, isExpiredIntercept]);
 
   const handleProcessPurchase = async (pkgItem: RevenueCatPackageItem) => {
     setLoading(true);
     const success = await RevenueCatService.purchaseItem(
       pkgItem,
-      (premiumStatus) => store.toggleSubscription(premiumStatus),
-      (tokenCount) => store.purchaseTokens(tokenCount),
+      (premiumStatus) => toggleSubscription(premiumStatus),
+      (tokenCount) => purchaseTokens(tokenCount),
     );
-    setLoading(false);
 
     if (success) {
+      // 🌟 CRITICAL FIX: Refresh absolute validation parameters to capture the true expiration date
+      await verifySubscriptionGracePeriod();
+      setLoading(false);
       Alert.alert(
         "Success",
         "Your account balance has been updated dynamically.",
       );
       onClose();
     } else {
+      setLoading(false);
       Alert.alert(
         "Transaction Failed",
         "Could not verify your native store purchase.",
@@ -83,16 +106,19 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
   const handleRestore = async () => {
     setLoading(true);
     const success = await RevenueCatService.restorePurchases((premiumStatus) =>
-      store.toggleSubscription(premiumStatus),
+      toggleSubscription(premiumStatus),
     );
-    setLoading(false);
 
     if (success) {
+      // 🌟 CRITICAL FIX: Forces an active sync of the background epoch milestones on restore
+      await verifySubscriptionGracePeriod();
+      setLoading(false);
       Alert.alert(
         "Sync Complete",
         "Your purchase history has been restored successfully.",
       );
     } else {
+      setLoading(false);
       Alert.alert(
         "Restore Failed",
         "Could not retrieve your purchase history from the App Store.",
@@ -112,12 +138,18 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.overlay}>
         <View style={styles.modalContent}>
+          {/* Dynamic Alert Banner Rendering Engine */}
           {isHardStop && (
             <View style={styles.alertHeader}>
-              <Text style={styles.alertTitle}>🛑 Zero Balance Guard</Text>
+              <Text style={styles.alertTitle}>
+                {isExpiredIntercept
+                  ? "🛑 Access Pass Expired"
+                  : "🛑 Zero Balance Guard"}
+              </Text>
               <Text style={styles.alertSubtitle}>
-                You have run out of generation credits. Top up or unlock
-                unlimited use.
+                {isExpiredIntercept
+                  ? "Your unlimited tracking subscription has ended. Renew your pass or purchase credits below to continue."
+                  : "You have run out of generation credits. Top up or unlock unlimited use."}
               </Text>
             </View>
           )}
@@ -143,8 +175,8 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
               style={styles.card(false)}
               onPress={() => handleProcessPurchase(item)}
               activeOpacity={0.7}
+              disabled={loading}
             >
-              {/* ✅ FIXED: Wrapped inside an explicit flex frame text block container */}
               <View style={styles.cardTextContainer}>
                 <Text
                   style={styles.cardText}
@@ -162,11 +194,11 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
           {subOffers.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={styles.card(store.isSubscribed)}
+              style={styles.card(isSubscribed)}
               onPress={() => handleProcessPurchase(item)}
               activeOpacity={0.7}
+              disabled={loading}
             >
-              {/* ✅ FIXED: Prevents string lengths from overflowing the right horizontal edge */}
               <View style={styles.cardTextContainer}>
                 <Text
                   style={styles.cardText}
@@ -177,7 +209,7 @@ export const MonetisationStoreModal: React.FC<MonetisationStoreModalProps> = ({
                 </Text>
               </View>
               <Text style={styles.priceTag}>
-                {store.isSubscribed ? "Active" : item.priceLabel}
+                {isSubscribed ? "Active" : item.priceLabel}
               </Text>
             </TouchableOpacity>
           ))}
@@ -217,7 +249,7 @@ const styles = StyleSheet.create((theme) => ({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(11, 19, 38, 0.75)", // Maps safely to deep overlay mask background
-    justifyContent: "flex-end",
+    justify: "flex-end",
   },
   modalContent: {
     backgroundColor: theme.colors.background, // Deep Space Navy Canvas: #0b1326
@@ -264,8 +296,7 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-between",
     alignItems: "center",
     backgroundColor: theme.colors.surface, // Deep Space Surface Layer: #131b2e
-    borderWidth: 1,
-    // Safely switches to a glowing high-visibility volt accent border when a current membership is active
+    borderWidth: 1, // Safely switches to a glowing high-visibility volt accent border when active
     borderColor: isActiveSub
       ? theme.colors.primaryActionBlue
       : theme.colors.border, // #d7ff00 vs #31394d
@@ -273,7 +304,6 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: 4, // Matches the unified 'rounded-custom' design token contract
     marginBottom: 10,
   }),
-  // ✅ ADDED: Structural wrapper containing text node constraints safely
   cardTextContainer: {
     flex: 1,
     paddingRight: 16, // Protective buffer spacing keeps text away from the price element
@@ -285,8 +315,7 @@ const styles = StyleSheet.create((theme) => ({
   priceTag: {
     fontWeight: "bold",
     color: theme.colors.primaryActionBlue, // Synchronized Volt Accent: #d7ff00
-    // ✅ ADDED: Keep price string completely solid without wrapping down
-    flexShrink: 0,
+    flexShrink: 0, // Keep price string completely solid without wrapping down
   },
   restoreBtn: {
     marginTop: 16,

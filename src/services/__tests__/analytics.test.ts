@@ -1,9 +1,8 @@
+// src/services/__tests__/analytics.test.ts
 process.env.EXPO_PUBLIC_AMPLITUDE_API_KEY = "mock-api-key-for-jest-runners";
-
 jest.mock("@amplitude/analytics-react-native", () => {
   // 👉 FIX: Seed the environment variable directly inside the hoisted mock block
   process.env.EXPO_PUBLIC_AMPLITUDE_API_KEY = "mock-api-key-for-jest-runners";
-
   return {
     init: jest.fn(),
     track: jest.fn(),
@@ -80,6 +79,35 @@ describe("Amplitude Analytics Infrastructure Suite", () => {
     expect(amplitude.track).toHaveBeenCalledWith(
       "MATCH_COMPLETED",
       trackingPayload,
+    );
+  });
+
+  // 🌟 NEW SPRINT SPECIFICATION: Asserts compilation types and background streaming
+  it("should validate and capture the new subscription_expired intercept metadata structure asynchronously", () => {
+    const monetisationPayload = {
+      interceptTriggerReason: "subscription_expired" as const,
+    };
+
+    // Act
+    analyticsService.trackEvent(
+      "MONETISATION_INTERCEPT_SHOWN",
+      monetisationPayload,
+    );
+
+    // Assert immediate state insulation
+    expect(amplitude.track).not.toHaveBeenCalled();
+
+    // Flush macro-task execution queue
+    jest.runAllTimers();
+
+    // Verify both console logger diagnostic pipelines and analytics engine delivery
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.stringContaining("MONETISATION_INTERCEPT_SHOWN"),
+      monetisationPayload,
+    );
+    expect(amplitude.track).toHaveBeenCalledWith(
+      "MONETISATION_INTERCEPT_SHOWN",
+      monetisationPayload,
     );
   });
 });

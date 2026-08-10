@@ -1,20 +1,16 @@
+import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import * as Sentry from "@sentry/react-native";
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
-import { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, AppStateStatus, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { DatabaseService } from "../services/databaseService"; // 👈 ADD THIS IMPORT
+import { DatabaseService } from "../services/databaseService";
 import "../services/firebase";
 import { RevenueCatService } from "../services/revenueCatService";
-import { usePlayerStore } from "../store/usePlayerStore"; // 👈 IMPORT THE STORE
-
-// 🦄 INITIALISE UNISTYLES V3 RUNTIME ENGINE BEFORE COMPONENT MOUNT
+import { usePlayerStore } from "../store/usePlayerStore";
 import "../theme/unistyles";
 
-import { AnimatedSplashOverlay } from "@/components/animated-icon";
-
 const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
-
 if (sentryDsn && sentryDsn.trim() !== "" && sentryDsn.startsWith("http")) {
   Sentry.init({
     dsn: sentryDsn,
@@ -41,11 +37,9 @@ function RootLayout() {
       setStoreReady(true),
     );
 
-    // ✅ FIX: Safely invoke the method with parens to resolve current state instantly
     if (usePlayerStore.persist.hasHydrated()) {
       setStoreReady(true);
     }
-
     return () => {
       unsubHydrate();
       unsubFinish();
@@ -78,15 +72,13 @@ function RootLayout() {
                 positionBreakdown TEXT,
                 homeScore INTEGER DEFAULT 0,
                 awayScore INTEGER DEFAULT 0
-             )
-           `);
-
+              )
+            `);
             try {
               const tableInfo: any[] = await db.getAllAsync(
                 `PRAGMA table_info(player_match_history)`,
               );
               const existingColumns = tableInfo.map((col: any) => col.name);
-
               if (!existingColumns.includes("homeScore")) {
                 console.log(
                   "[SQLite iOS Migration] Patching missing 'homeScore' column.",
@@ -95,7 +87,6 @@ function RootLayout() {
                   "ALTER TABLE player_match_history ADD COLUMN homeScore INTEGER DEFAULT 0",
                 );
               }
-
               if (!existingColumns.includes("awayScore")) {
                 console.log(
                   "[SQLite iOS Migration] Patching missing 'awayScore' column.",
@@ -122,13 +113,12 @@ function RootLayout() {
                 totalTimeOnField INTEGER,
                 totalTimeAsSub INTEGER,
                 positionBreakdown TEXT,
-                homeScore INTEGER DEFAULT 0,  
-                awayScore INTEGER DEFAULT 0   
-             )
-           `);
+                homeScore INTEGER DEFAULT 0,
+                awayScore INTEGER DEFAULT 0
+              )
+            `);
           }
         });
-
         console.log(
           `🎒 SQLite initialized successfully for ${Platform.OS.toUpperCase()}`,
         );
@@ -139,14 +129,11 @@ function RootLayout() {
         setIsRcReady(true);
       }
     }
-
     bootstrapNativeLayers();
   }, [storeReady]);
 
-  // 🎧 Only mount listener once RevenueCat engine config has executed and storage is stable
+  // 🎧 Actively runs synchronization cron loops and real-time subscription lifecycle streams
   useRevenueCatListenerGated(storeReady && isRcReady);
-
-  // Remaining layout markup follows below...
 
   // Splash screen acts as the safety gate protecting against asynchronous rehydration layout shifts
   if (!isDbReady || !storeReady || !isRcReady) {
@@ -171,23 +158,59 @@ function RootLayout() {
   );
 }
 
-// Helper hook component wrapper to bypass conditional hook execution constraints cleanly
+/**
+ * Gated helper hook tracking premium subscription boundaries.
+ * Placed safely at the root layout to avoid infinite re-render loops within layout screens.
+ */
 function useRevenueCatListenerGated(shouldListen: boolean) {
   const toggleSubscription = usePlayerStore(
     (state) => state.toggleSubscription,
   );
+  const verifySubscriptionGracePeriod = usePlayerStore(
+    (state) => state.verifySubscriptionGracePeriod,
+  );
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
 
   useEffect(() => {
     if (!shouldListen) return;
 
+    // 1️⃣ Run immediate absolute clock check loop right at boot time
+    verifySubscriptionGracePeriod();
+
+    // 2️⃣ Poll every 60 seconds to process expiration milestones while the application is active
+    const cronInterval = setInterval(() => {
+      verifySubscriptionGracePeriod();
+    }, 60000);
+
+    // 3️⃣ Establish streaming integration with the native purchase environment listener
     const unsubscribe = RevenueCatService.listenToCustomerInfo((isPremium) => {
       toggleSubscription(isPremium);
+      // Explicitly recalculate and cache timestamp parameters instantly upon interception
+      verifySubscriptionGracePeriod();
     });
 
-    return () => {
-      unsubscribe();
+    // 4️⃣ Execute catch-up evaluations whenever the device returns from stand-by or background operations
+    const handleAppStateChange = (nextAppState: AppStateStatus): void => {
+      if (
+        appStateRef.current.match(/inactive|background/) &&
+        nextAppState === "active"
+      ) {
+        verifySubscriptionGracePeriod();
+      }
+      appStateRef.current = nextAppState;
     };
-  }, [shouldListen, toggleSubscription]);
+
+    const appStateSubscription = AppState.addEventListener(
+      "change",
+      handleAppStateChange,
+    );
+
+    return () => {
+      clearInterval(cronInterval);
+      unsubscribe();
+      appStateSubscription.remove();
+    };
+  }, [shouldListen, toggleSubscription, verifySubscriptionGracePeriod]);
 }
 
 export default Sentry.wrap(RootLayout);

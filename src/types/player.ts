@@ -85,8 +85,12 @@ export interface SubstitutionRecommendation {
   message?: string;
 }
 
+// src/types/player.ts
+
+// ... [Keep all existing types like FootballPosition, Team, Player, MatchConfig untouched] ...
+
 export interface PlayerStoreState {
-  // Team Management State & Actions (Fully Registered)
+  // --- Team Management State & Actions ---
   teams: Team[];
   currentTeamId: string | null;
   addTeam: (name: string) => void;
@@ -94,32 +98,29 @@ export interface PlayerStoreState {
   deleteTeam: (teamId: string) => void;
   setCurrentTeam: (teamId: string) => void;
 
-  // Roster State & Actions
+  // --- Roster State & Actions ---
   players: Player[];
   addPlayer: (payload: CreatePlayerPayload) => void;
   updatePlayer: (id: string, payload: UpdatePlayerPayload) => void;
   deletePlayer: (id: string) => void;
   resetStore: () => void;
-
   togglePlayerAttendance: (playerId: string) => void;
 
-  // Match Configurations
+  // --- Match Configurations ---
   matchConfig: MatchConfig;
   updateMatchConfig: (config: Partial<MatchConfig>) => void;
-
   assignPlayerToCoordinate: (
     playerId: string,
     coords: PitchSlotCoordinate | null,
   ) => void;
 
-  // Math Calculations Selector Engines
+  // --- Math Calculations Selector Engines ---
   calculateTargetPlaytime: () => number;
   suggestedSubGroupSize: () => number;
   calculateRotationInterval: () => number;
-
   calculateRotationIntervalForPreview: (forcedSize: number | null) => number;
 
-  // --- New Option B: Live Match Clock States & Tactical Actuators ---
+  // --- Live Match Clock States & Tactical Actuators ---
   liveMatch: LiveMatchState;
   startLiveMatchClock: () => void;
   pauseLiveMatchClock: () => void;
@@ -140,17 +141,20 @@ export interface PlayerStoreState {
     playerOnId: string,
   ) => boolean;
 
-  // MONETISATION AND TOKEN WALLET STATES & ACTIONS
+  // --- MONETISATION AND TOKEN WALLET STATES & ACTIONS (UPDATED) ---
   tokens: number;
   isSubscribed: boolean;
+  expirationTimestamp: number | null; // 🌟 Added: Track expiration absolute boundaries
+  isCheckingSubscription: boolean; // 🌟 Added: Guard flag blocking re-entrant loops
   deductToken: () => boolean;
   purchaseTokens: (amount: number) => void;
   toggleSubscription: (active: boolean) => void;
+  verifySubscriptionGracePeriod: () => Promise<boolean>; // 🌟 Added: Async worker action
 
+  // --- Match Lifecycle & Overrides ---
   completeMatchAndHandover: (userId: string, matchId: string) => Promise<void>;
   resetPlaygroundWithoutSaving: () => void;
   updateMatchScore: (homeDelta: number, awayDelta: number) => void;
-
   scheduledTriggers: string[];
   permissionPrePromptDismissed: boolean;
   setRemindersEnabled: (enabled: boolean) => void;
@@ -162,7 +166,5 @@ export interface PlayerStoreState {
     storeState: Partial<PlayerStoreState>;
     sqliteRows: any[];
   }) => Promise<void>;
-
-  // 🚀 SPRINT ADDITION: Global Destructive Alert Logout Handler
   triggerSecureLogout: (onNavigationRedirect: () => void) => Promise<void>;
 }

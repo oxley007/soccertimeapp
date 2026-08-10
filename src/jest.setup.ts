@@ -154,6 +154,118 @@ jest.mock("react-native-purchases", () => {
   };
 });
 
+jest.mock("react-native-purchases", () => {
+  return {
+    __esModule: true,
+    default: {
+      configure: jest.fn(),
+      getOfferings: jest.fn(() =>
+        Promise.resolve({
+          current: {
+            identifier: "default_offering",
+            availablePackages: [
+              {
+                identifier: "rc.monthly",
+                packageType: "MONTHLY",
+                product: {
+                  identifier: "sub_monthly",
+                  priceString: "$4.99",
+                  title: "Monthly Premium",
+                },
+              },
+              {
+                identifier: "bundle_10",
+                packageType: "CUSTOM",
+                product: {
+                  identifier: "tokens_10",
+                  priceString: "$2.99",
+                  title: "10 Tokens",
+                },
+              },
+              {
+                identifier: "bundle_50",
+                packageType: "CUSTOM",
+                product: {
+                  identifier: "tokens_50",
+                  priceString: "$9.99",
+                  title: "50 Tokens",
+                },
+              },
+            ],
+          },
+          all: {
+            android_only: {
+              identifier: "android_only",
+              availablePackages: [],
+            },
+          },
+        }),
+      ),
+      purchasePackage: jest.fn((rcPackage) =>
+        Promise.resolve({
+          customerInfo: {
+            entitlements: {
+              active:
+                rcPackage.identifier === "rc.monthly"
+                  ? {
+                      premium_access: {
+                        isActive: true,
+                        expirationDate: new Date(
+                          Date.now() + 3600000,
+                        ).toISOString(),
+                      },
+                    }
+                  : {},
+            },
+          },
+        }),
+      ),
+      // 🌟 UPDATED: Returns a valid structural mock payload that satisfies checkPremiumEntitlement loops
+      getCustomerInfo: jest.fn(() =>
+        Promise.resolve({
+          entitlements: {
+            active: {
+              premium_access: {
+                isActive: true,
+                expirationDate: new Date(Date.now() + 86400000).toISOString(), // Valid for 24 hours
+              },
+            },
+          },
+        }),
+      ),
+      restorePurchases: jest.fn(() =>
+        Promise.resolve({
+          entitlements: {
+            active: {
+              premium_access: {
+                isActive: true,
+                expirationDate: new Date(Date.now() + 86400000).toISOString(),
+              },
+            },
+          },
+        }),
+      ),
+      // 🌟 UPDATED: Matches both addition and listener removal steps to clear native heap memory leaks
+      addCustomerInfoUpdateListener: jest.fn((callback) => {
+        // Instantly execute with a dummy profile pass to satisfy code hydration checks
+        callback({
+          entitlements: {
+            active: {
+              premium_access: {
+                isActive: true,
+                expirationDate: new Date(Date.now() + 86400000).toISOString(),
+              },
+            },
+          },
+        });
+        return jest.fn(); // Return unsubscribe handle
+      }),
+      removeCustomerInfoUpdateListener: jest.fn(),
+    },
+    LOG_LEVEL: { VERBOSE: 0, DEBUG: 1, INFO: 2, WARN: 3, ERROR: 4 },
+  };
+});
+
 // --- 6. Mock Expo SQLite Native Layer with Global Asynchronous Spy Hooks ---
 const mockRunSync = jest.fn((sql?: string, params?: any[]) => ({
   lastInsertRowId: 1,
