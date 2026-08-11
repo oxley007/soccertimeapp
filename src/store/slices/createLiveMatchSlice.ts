@@ -1,5 +1,4 @@
 // src/store/slices/createLiveMatchSlice.ts
-import * as Notifications from "expo-notifications";
 import { StateCreator } from "zustand";
 import { DatabaseService } from "../../services/databaseService";
 import { syncMatchToFirebase } from "../../services/firebaseServices";
@@ -111,21 +110,12 @@ export const createLiveMatchSlice: StateCreator<
     const nowEpoch = Date.now();
     const liveMatchSnapshot = get().liveMatch;
 
-    // Intercept Intermission Active Clock State Processing
+    // =========================================================================
+    // 🧭 BRANCH A: INTERMISSION CLOCK LOOP (Runs while resting at halftime)
+    // =========================================================================
     if (liveMatchSnapshot.intermissionActive) {
       const nextIntermission =
         (liveMatchSnapshot.intermissionElapsedSeconds ?? 0) + secondsDelta;
-
-      // Compute our target notification breach line cleanly: Halftime length + 120 seconds buffer
-      const breachThreshold = (matchConfig?.halftimeDuration ?? 300) + 120;
-      let shouldTriggerAlert = false;
-
-      if (
-        nextIntermission >= breachThreshold &&
-        !liveMatchSnapshot.halftimeAlertTriggered
-      ) {
-        shouldTriggerAlert = true;
-      }
 
       const prevCheckpoints = Math.floor(
         liveMatchSnapshot.intermissionElapsedSeconds / 300,
@@ -135,42 +125,21 @@ export const createLiveMatchSlice: StateCreator<
         requestVibration = true;
       }
 
-      // Execute absolute atomic state mutations safely using shallow expansion copy updates
+      // Accumulate the visual break timer on screen
       set((state: any) => ({
         liveMatch: {
           ...state.liveMatch,
           intermissionElapsedSeconds: nextIntermission,
           lastTimestamp: nowEpoch,
-          halftimeAlertTriggered:
-            state.liveMatch.halftimeAlertTriggered || shouldTriggerAlert,
         },
       }));
-
-      // Trigger local push notification reminder immediately if the threshold is breached
-      if (shouldTriggerAlert && matchConfig.remindersEnabled) {
-        (async () => {
-          try {
-            const perm = await Notifications.getPermissionsAsync();
-            if (perm.status === "granted") {
-              await Notifications.scheduleNotificationAsync({
-                content: {
-                  title: "Halftime Over!",
-                  body: "The halftime break has been over for 2 minutes. Open NextSub to kick off the second half.",
-                  sound: true,
-                },
-                trigger: null, // Null value instructs engine to push notification instantly
-              });
-            }
-          } catch (e) {
-            // Safeguard the background ticking thread against unhandled native notification exceptions
-          }
-        })();
-      }
 
       return { requestVibration };
     }
 
-    // Ensure halftimeAlertTriggered is systematically cleared when a period shifts out of intermission state
+    // =========================================================================
+    // 🏃‍♂️ BRANCH B: ON-FIELD GAME CLOCK LOOP (Runs while players are running)
+    // =========================================================================
     let nextElapsedSeconds = liveMatchSnapshot.elapsedSeconds + secondsDelta;
     const anchorTimestamp =
       liveMatchSnapshot.lastTimestamp ||
@@ -199,10 +168,12 @@ export const createLiveMatchSlice: StateCreator<
       }));
     }
 
+    // 🚨 TRANSITION MARKER: Inside your tickLiveMatchClock method
     if (
       liveMatchSnapshot.currentPeriod === 1 &&
       nextElapsedSeconds >= halfTimeSeconds
     ) {
+      // Simply flip the match state over to intermission mode
       set((state: any) => ({
         liveMatch: {
           ...state.liveMatch,
@@ -211,14 +182,16 @@ export const createLiveMatchSlice: StateCreator<
           currentPeriod: 2,
           intermissionActive: true,
           intermissionElapsedSeconds: 0,
-          halftimeAlertTriggered: false, // Ensure this property is fully initialized to false when transitioning
           lastTimestamp: null,
         },
       }));
+
+      // Trigger the notification manager—it will now schedule the halftime alert safely!
       get().syncNotificationPipeline();
       return { requestVibration: true };
     }
 
+    // Standard runtime ticking increment update pass
     set((state: any) => ({
       liveMatch: {
         ...state.liveMatch,

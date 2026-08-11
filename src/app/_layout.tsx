@@ -28,6 +28,49 @@ function RootLayout() {
   const [isRcReady, setIsRcReady] = useState(false);
   const [storeReady, setStoreReady] = useState(false);
 
+  function useRevenueCatListenerGated(shouldListen: boolean) {
+    const toggleSubscription = usePlayerStore(
+      (state) => state.toggleSubscription,
+    );
+    const verifySubscriptionGracePeriod = usePlayerStore(
+      (state) => state.verifySubscriptionGracePeriod,
+    );
+    const expirationTimestamp = usePlayerStore(
+      (state) => state.expirationTimestamp,
+    );
+    const isSubscribed = usePlayerStore((state) => state.isSubscribed);
+
+    useEffect(() => {
+      if (!shouldListen) return;
+
+      async function runDiagnostics() {
+        console.log("-----------------------------------------");
+        console.log(
+          "[DIAGNOSTIC] Initial Storage isSubscribed Status:",
+          isSubscribed,
+        );
+        console.log(
+          "[DIAGNOSTIC] Initial Cached Expiration Timestamp:",
+          expirationTimestamp,
+        );
+        console.log(
+          "[DIAGNOSTIC] Current Real World Time Matrix Epoch:",
+          Date.now(),
+        );
+
+        // Run verification pass
+        const activeStatus = await verifySubscriptionGracePeriod();
+        console.log(
+          "[DIAGNOSTIC] Post-Verification Result Status Is:",
+          activeStatus,
+        );
+        console.log("-----------------------------------------");
+      }
+
+      runDiagnostics();
+    }, [shouldListen]);
+  }
+
   useEffect(() => {
     // 🔍 Listen directly to Zustand's internal hydration events
     const unsubHydrate = usePlayerStore.persist.onHydrate(() =>
@@ -174,22 +217,19 @@ function useRevenueCatListenerGated(shouldListen: boolean) {
   useEffect(() => {
     if (!shouldListen) return;
 
-    // 1️⃣ Run immediate absolute clock check loop right at boot time
     verifySubscriptionGracePeriod();
 
-    // 2️⃣ Poll every 60 seconds to process expiration milestones while the application is active
     const cronInterval = setInterval(() => {
       verifySubscriptionGracePeriod();
     }, 60000);
 
-    // 3️⃣ Establish streaming integration with the native purchase environment listener
-    const unsubscribe = RevenueCatService.listenToCustomerInfo((isPremium) => {
-      toggleSubscription(isPremium);
-      // Explicitly recalculate and cache timestamp parameters instantly upon interception
-      verifySubscriptionGracePeriod();
-    });
+    // 🌟 FIXED STREAM PASSTHROUGH: Captures and forwards both properties cleanly
+    const unsubscribe = RevenueCatService.listenToCustomerInfo(
+      (isPremium, expiresAt) => {
+        toggleSubscription(isPremium, expiresAt);
+      },
+    );
 
-    // 4️⃣ Execute catch-up evaluations whenever the device returns from stand-by or background operations
     const handleAppStateChange = (nextAppState: AppStateStatus): void => {
       if (
         appStateRef.current.match(/inactive|background/) &&

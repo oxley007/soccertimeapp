@@ -10,7 +10,11 @@ export interface MonetisationSlice {
   isCheckingSubscription: boolean;
   deductToken: () => boolean;
   purchaseTokens: (amount: number) => void;
-  toggleSubscription: (active: boolean) => void;
+  // 🌟 UPDATED CONTRACT SIGNATURE: Mandates the tracking parameters are processed
+  toggleSubscription: (
+    active: boolean,
+    expirationTimestamp?: number | null,
+  ) => void;
   executeAutoLineup: () => { success: boolean; tokenDeducted: boolean };
   verifySubscriptionGracePeriod: () => Promise<boolean>;
 }
@@ -41,18 +45,36 @@ export const createMonetisationSlice: StateCreator<
     set({ tokens: get().tokens + amount });
   },
 
-  toggleSubscription: (active) => {
+  /**
+   * Synchronous modifier invoked directly by native real-time purchase listeners and restorations.
+   * Enforces the Double-Lock System clock validation rule to reject stale cache triggers.
+   */
+  toggleSubscription: (active, expirationTimestamp = null) => {
+    const currentEpoch = Date.now();
+    let verifiedActive = active;
+
+    // Hard System-Clock Override Check
+    if (expirationTimestamp && currentEpoch >= expirationTimestamp) {
+      console.log(
+        "[Zustand Monetisation] Rejecting streaming active status update: Timestamp has expired.",
+      );
+      verifiedActive = false;
+    }
+
     console.log(
-      `[Zustand Monetisation] Syncing entitlement flag: isSubscribed = ${active}`,
+      `[Zustand Monetisation] Syncing entitlement flag: isSubscribed = ${verifiedActive}, expires = ${expirationTimestamp}`,
     );
-    set({ isSubscribed: active });
+
+    set({
+      isSubscribed: verifiedActive,
+      expirationTimestamp: expirationTimestamp,
+    });
   },
 
   executeAutoLineup: () => {
     const { isSubscribed, tokens } = get();
     const tokenWillBeDeducted = !isSubscribed && tokens > 0;
     const didDeduct = get().deductToken();
-
     if (!didDeduct) {
       console.warn(
         "[Zustand Monetisation] Auto-Lineup blocked: Insufficient token balances.",

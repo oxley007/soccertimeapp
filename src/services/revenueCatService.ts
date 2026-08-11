@@ -1,3 +1,4 @@
+// src/services/revenueCatService.ts
 import { Platform } from "react-native";
 import Purchases, {
   CustomerInfo,
@@ -39,15 +40,19 @@ export class RevenueCatService {
 
   /**
    * Safe operational getter evaluating current active entitlements and absolute timestamps.
-   * Leverages precise property guarding to insulate Hermes loops from undefined failures.
+   * Forces a clean cache invalidation pass to prevent stale sandbox retention issues.
    */
   static async checkPremiumEntitlement(
     entitlementId: string = "premium_access",
   ): Promise<EntitlementStatus> {
     try {
-      const customerInfo: CustomerInfo = await Purchases.getCustomerInfo();
+      // 🌟 CRITICAL FIX 1: Force invalidation of local disk caches in modern react-native-purchases
+      // This forces the underlying native iOS/Android layer to pull a fresh receipt snapshot from servers
+      if (typeof Purchases.invalidateCustomerInfoCache === "function") {
+        await Purchases.invalidateCustomerInfoCache();
+      }
 
-      // Structural null-coalescing checks shielding ahead-of-time bytecode loops
+      const customerInfo: CustomerInfo = await Purchases.getCustomerInfo();
       const entitlement =
         customerInfo?.entitlements?.active?.[entitlementId] ?? null;
 
@@ -60,8 +65,19 @@ export class RevenueCatService {
         ? new Date(expirationDateStr).getTime()
         : null;
 
+      // 🌟 CRITICAL FIX 2: Double-Lock Time Validation Rule
+      // If the native SDK returns isActive: true but the system wall-clock has surpassed
+      // the absolute expiration milestone, override the flag and enforce an immediate downgrade.
+      let isActive = entitlement.isActive ?? false;
+      if (expirationTimestamp && Date.now() >= expirationTimestamp) {
+        console.log(
+          "[RevenueCat Validation] Hard threshold time breach caught. Overriding native flag to false.",
+        );
+        isActive = false;
+      }
+
       return {
-        isActive: entitlement.isActive ?? false,
+        isActive,
         expirationTimestamp,
       };
     } catch (error) {
@@ -130,7 +146,7 @@ export class RevenueCatService {
 
   static async purchaseItem(
     pkgItem: RevenueCatPackageItem,
-    onSubStatusChange: (isPremium: boolean) => void,
+    onSubStatusChange: (isPremium: boolean, expiresAt: number | null) => void, // 🌟 Updated signature
     onTokensPurchased: (amount: number) => void,
   ): Promise<boolean> {
     try {
@@ -140,10 +156,20 @@ export class RevenueCatService {
       const { customerInfo } = await Purchases.purchasePackage(
         pkgItem.rawPackage,
       );
-      const hasPremium = !!customerInfo.entitlements.active["premium_access"];
+
+      const entitlement =
+        customerInfo?.entitlements?.active["premium_access"] ?? null;
+      let hasPremium = !!entitlement;
+      const expirationTimestamp = entitlement?.expirationDate
+        ? new Date(entitlement.expirationDate).getTime()
+        : null;
+
+      if (expirationTimestamp && Date.now() >= expirationTimestamp) {
+        hasPremium = false;
+      }
 
       if (pkgItem.id.includes("monthly") || pkgItem.id.includes("sub")) {
-        onSubStatusChange(hasPremium);
+        onSubStatusChange(hasPremium, expirationTimestamp); // Pass full parameter validation variables
       } else {
         const amount = pkgItem.id.includes("50") ? 50 : 10;
         onTokensPurchased(amount);
@@ -165,14 +191,24 @@ export class RevenueCatService {
   }
 
   static listenToCustomerInfo(
-    onSubStatusChange: (isPremium: boolean) => void,
+    onSubStatusChange: (isPremium: boolean, expiresAt: number | null) => void, // 🌟 Updated signature
   ): () => void {
     const listener = (customerInfo: CustomerInfo) => {
-      const hasPremium = !!customerInfo?.entitlements?.active["premium_access"];
+      const entitlement =
+        customerInfo?.entitlements?.active["premium_access"] ?? null;
+      let hasPremium = !!entitlement;
+      const expirationTimestamp = entitlement?.expirationDate
+        ? new Date(entitlement.expirationDate).getTime()
+        : null;
+
+      if (expirationTimestamp && Date.now() >= expirationTimestamp) {
+        hasPremium = false;
+      }
+
       console.log(
-        `[RevenueCat] Customer update intercepted. Subscription active status: ${hasPremium}`,
+        `[RevenueCat] Customer update intercepted. Active status: ${hasPremium}`,
       );
-      onSubStatusChange(hasPremium);
+      onSubStatusChange(hasPremium, expirationTimestamp);
     };
 
     Purchases.addCustomerInfoUpdateListener(listener);
@@ -186,15 +222,25 @@ export class RevenueCatService {
   }
 
   static async restorePurchases(
-    onSubStatusChange: (isPremium: boolean) => void,
+    onSubStatusChange: (isPremium: boolean, expiresAt: number | null) => void, // 🌟 Updated signature
   ): Promise<boolean> {
     try {
       console.log(
         "[RevenueCat] Requesting full historical transaction receipt sync verification.",
       );
       const customerInfo = await Purchases.restorePurchases();
-      const hasPremium = !!customerInfo.entitlements.active["premium_access"];
-      onSubStatusChange(hasPremium);
+      const entitlement =
+        customerInfo?.entitlements?.active["premium_access"] ?? null;
+      let hasPremium = !!entitlement;
+      const expirationTimestamp = entitlement?.expirationDate
+        ? new Date(entitlement.expirationDate).getTime()
+        : null;
+
+      if (expirationTimestamp && Date.now() >= expirationTimestamp) {
+        hasPremium = false;
+      }
+
+      onSubStatusChange(hasPremium, expirationTimestamp);
       return true;
     } catch (error) {
       console.error(

@@ -4,7 +4,6 @@ import { StateCreator } from "zustand";
 import { PlayerStoreState } from "../../types/player";
 import { calculateRemainingSubTriggers } from "../utils/notificationHelpers";
 
-// In-memory concurrency guard to completely isolate async execution tracks
 let isSyncingNotifications = false;
 
 export const createNotificationSlice: StateCreator<
@@ -23,10 +22,7 @@ export const createNotificationSlice: StateCreator<
 
   setRemindersEnabled: (enabled: boolean) => {
     set((state: any) => ({
-      matchConfig: {
-        ...state.matchConfig,
-        remindersEnabled: enabled,
-      },
+      matchConfig: { ...state.matchConfig, remindersEnabled: enabled },
     }));
     get().syncNotificationPipeline();
   },
@@ -36,42 +32,74 @@ export const createNotificationSlice: StateCreator<
   },
 
   syncNotificationPipeline: async () => {
-    // 🛡️ MUTEX GATE: If a scheduling sweep pass is already running, instantly reject trailing threads!
     if (isSyncingNotifications) {
       return;
     }
 
     try {
-      // Engage execution lock gate
       isSyncingNotifications = true;
 
-      // 1. Unconditionally clear pending alerts to prevent duplicated notifications
+      // 1. Clear all pending alerts to avoid duplicates
       try {
         await Notifications.cancelAllScheduledNotificationsAsync();
-      } catch (e) {
-        // Intercept execution errors inside native test runtime paths safely
-      }
+      } catch (e) {}
       set({ scheduledTriggers: [] });
 
       const { matchConfig, liveMatch, calculateRotationInterval } = get();
 
-      // 2. Safely halt scheduling if alerts are disabled, match is paused, or intermission is active
-      if (
-        !matchConfig.remindersEnabled ||
-        !liveMatch.isActive ||
-        liveMatch.intermissionActive ||
-        !liveMatch.lastTimestamp
-      ) {
+      // 2. Exit early if notifications are disabled completely
+      if (!matchConfig.remindersEnabled) {
         return;
       }
 
-      // 3. Pre-flight check: ensure notification permissions have been granted
+      // 3. Pre-flight check: ensure notification permissions are granted
       const permission = await Notifications.getPermissionsAsync();
       if (permission.status !== "granted") {
         return;
       }
 
-      // 4. Compute upcoming substitution markers using our pure utility engine
+      const newlyRegisteredIds: string[] = [];
+
+      // =========================================================================
+      // 🧭 CASE A: INTERMISSION ACTIVE (App is at halftime, screen may be locked)
+      // =========================================================================
+      if (liveMatch.intermissionActive) {
+        const halftimeTotalSeconds =
+          (matchConfig?.halftimeDuration ?? 300) + 120;
+        const accumulatedIntermission =
+          liveMatch.intermissionElapsedSeconds ?? 0;
+        const computedDelaySeconds = Math.max(
+          1,
+          halftimeTotalSeconds - accumulatedIntermission,
+        );
+
+        try {
+          const id = await Notifications.scheduleNotificationAsync({
+            content: {
+              title: "Halftime Over?",
+              body: "The halftime break might be over. Open NextSub to kick off the second half!",
+              sound: true,
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+              seconds: Math.floor(computedDelaySeconds),
+            },
+          });
+          newlyRegisteredIds.push(id);
+        } catch (err) {}
+
+        set({ scheduledTriggers: newlyRegisteredIds });
+        return; // 💥 Clean exit point for halftime
+      }
+
+      // =========================================================================
+      // 🏃‍♂️ CASE B: LIVE MATCH RUNNING (Standard on-field substitution loops)
+      // =========================================================================
+      // 👇 SAFE: Moved down here so it only guards substitution scheduling loops!
+      if (!liveMatch.isActive || !liveMatch.lastTimestamp) {
+        return;
+      }
+
       const rotationIntervalMinutes = calculateRotationInterval();
       const upcomingTriggers = calculateRemainingSubTriggers({
         elapsedSeconds: liveMatch.elapsedSeconds,
@@ -81,16 +109,13 @@ export const createNotificationSlice: StateCreator<
         currentPeriod: liveMatch.currentPeriod,
       });
 
-      const newlyRegisteredIds: string[] = [];
       const nowEpoch = Date.now();
 
-      // 5. Build and schedule future notification entries on a safe background thread
       for (const trigger of upcomingTriggers) {
         const computedDelaySeconds = Math.max(
           1,
           Math.floor((trigger.targetEpochMs - nowEpoch) / 1000),
         );
-
         try {
           const id = await Notifications.scheduleNotificationAsync({
             content: {
@@ -104,14 +129,11 @@ export const createNotificationSlice: StateCreator<
             },
           });
           newlyRegisteredIds.push(id);
-        } catch (err) {
-          // Fallback protection against unhandled native execution exceptions
-        }
+        } catch (err) {}
       }
 
       set({ scheduledTriggers: newlyRegisteredIds });
     } finally {
-      // Always lift the structural lock gate once execution pipelines fully clear
       isSyncingNotifications = false;
     }
   },
